@@ -1239,8 +1239,7 @@ int radcli2_priv_find_server_addr (rc_handle const *rh, char const *server_name,
 				tmpinfo = rc_getaddrinfo(hostnm, 0);
 				if (tmpinfo)
 				{
-					result = find_match (*info, tmpinfo);
-					if (result == 0)
+					if (find_match (*info, tmpinfo) == 0)
 					{
 						result++;
 						break;

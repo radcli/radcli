@@ -364,6 +364,59 @@ static void test_servers_file_long_line(void)
 	rc_destroy(rh);
 }
 
+/* REQ-CONFIG-CFG-018: a servers file whose entries all belong to other
+ * hosts must not supply a secret; the last non-matching line's secret used
+ * to be returned as if it matched. */
+static void test_servers_file_no_match(void)
+{
+	rc_handle *rh;
+	char *path;
+	char servers_path[64];
+	char conf_path[64];
+	char conf[512];
+	struct addrinfo *info = NULL;
+	char secret[MAX_SECRET_LENGTH];
+	int n;
+
+	const char servers_content[] = "192.0.2.1 secretA\n";
+	path = write_conf(servers_content, sizeof(servers_content) - 1);
+	strcpy(servers_path, path);
+
+	n = snprintf(conf, sizeof(conf),
+		     "authserver 127.0.0.1:1\n"
+		     "radius_timeout 5\n"
+		     "radius_retries 1\n"
+		     "servers %s\n", servers_path);
+	path = write_conf(conf, (size_t)n);
+	strcpy(conf_path, path);
+
+	rh = rc_read_config(conf_path);
+	unlink(conf_path);
+	if (rh == NULL) {
+		unlink(servers_path);
+		fprintf(stderr, "error: valid config referencing a servers file "
+				"was rejected\n");
+		exit(1);
+	}
+
+	if (rc_find_server_addr(rh, "127.0.0.1", &info, secret, AUTH) == 0) {
+		unlink(servers_path);
+		fprintf(stderr, "error: rc_find_server_addr() matched 127.0.0.1 "
+				"against a servers file listing only 192.0.2.1 "
+				"(secret '%s')\n", secret);
+		exit(1);
+	}
+	unlink(servers_path);
+
+	if (secret[0] != '\0') {
+		fprintf(stderr, "error: rc_find_server_addr() failed but left "
+				"secret '%s' in the output buffer\n", secret);
+		exit(1);
+	}
+
+	rc_destroy(rh);
+}
+
 /* commit 25d4339: line-buffer handling in rc_read_config().
  * (a) last line without a trailing newline must not have its real last
  *     byte stripped as if it were a '\n'. */
@@ -755,6 +808,7 @@ int main(void)
 	test_zero_retries_allowed();
 	test_tls_no_secret_required();
 	test_servers_file_long_line();
+	test_servers_file_no_match();
 	test_last_line_no_newline();
 	test_long_line_no_truncation();
 	test_keyword_trailing_whitespace_only();
