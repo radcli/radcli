@@ -917,6 +917,50 @@ Confirmed failing (`RADCLI_TIMEOUT`, a blocking exchange) against the code
 before this check existed.
 **Links:** REQ-NET2-SEND-012, REQ-NET2-SEND-018
 
+### REQ-NET2-SEND-020 — a request is encoded with the secret from the `servers` file when its server entry carries none
+
+**Requirement:** When the server entry a request is sent to has no secret
+of its own (no inline `host:port:secret`, no `secret` option, no
+`radcli_ctx_set_secret()` call) and the transport has no fixed RadSec secret
+(`REQ-NET2-SEND-015`), `radcli_request_perform()` in every mode and every
+`radcli_aaa()` attempt MUST resolve that server's secret from the `servers`
+credentials file (`REQ-CONFIG-CFG-018`) *before* `radcli_encode_request()`
+builds the packet, so that User-Password, the Accounting-Request
+Authenticator and Message-Authenticator are keyed with the same secret the
+reply is later verified and decoded with. A server the `servers` file has no
+entry for MUST fail the request with `RADCLI_ERROR` before anything is sent.
+The application MUST NOT need to look up, or know how, the secret was
+configured: `radcli_ctx_read_config()` alone is enough, as
+`REQ-CONFIG2-SECRET-005` promises for a legacy config file.
+**Strength:** MUST
+**Status:** DERIVED — fixes a bug: the `servers` file was consulted only
+inside `radcli_transport_exchange()`/`radcli_transport_send_async()`, after
+the packet had already been encoded with an empty secret, so a server
+verifying the request discarded it. The legacy `rc_send_server_ctx()`
+(`lib/legacy/send.c`) resolves the secret before encoding and never had
+this bug.
+**Source:** lib/request.c (`radcli_do_exchange()`, `radcli_request_perform()`'s
+`RADCLI_REQUEST_SENDONLY` branch)
+**Acceptance:** [SEND] negative→positive, local —
+`tests/request-servers-file-tests.sh`, against `tests/radius-server.py
+--verify-request` (discards a request whose Message-Authenticator or
+Accounting-Request Authenticator does not verify): with a config whose
+secret comes only from a `servers` file, an Access-Request and an
+Accounting-Request each return `RADCLI_OK` through blocking
+`radcli_request_perform()`, `RADCLI_REQUEST_SENDONLY` and `radcli_aaa()`;
+confirmed failing (peer discards, client times out) against the unfixed
+code. Each Access-Accept carries a salt-encrypted Tunnel-Password
+(`--reply-tunnel-password`) that must decrypt to its plaintext, so the reply
+is decoded with the resolved secret too. [SEND] fail-over, local — with the
+first of two servers a `--verify-request --no-reply` peer, `radcli_aaa()`
+succeeds on the second, and neither peer reports an unverified request.
+[SEND] negative — the same config with a wrong secret in the `servers` file
+returns `RADCLI_TIMEOUT` in every mode, and the peer reports the request as
+unverified; with a `servers` file that has no entries, every mode returns
+`RADCLI_ERROR` and the peer receives nothing.
+**Links:** REQ-CONFIG-CFG-018, REQ-CONFIG2-SECRET-005, REQ-NET2-SEND-015,
+REQ-NET2-AAA-008
+
 ---
 
 ## RECV — reply handling and accessors

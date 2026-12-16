@@ -526,4 +526,4 @@ acceptance test, unchanged); a config file using a `servers` file (no
 inline secret, no `secret` option) still resolves the secret from it
 (`REQ-CONFIG-CFG-018`'s existing acceptance test, unchanged).
 **Links:** REQ-CONFIG-CFG-007, REQ-CONFIG-CFG-018, REQ-NET-SEC-011,
-REQ-CONFIG2-SECRET-003, REQ-CONFIG2-SECRET-004
+REQ-CONFIG2-SECRET-003, REQ-CONFIG2-SECRET-004, REQ-NET2-SEND-020

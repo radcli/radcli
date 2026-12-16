@@ -312,6 +312,31 @@ int radcli_encode_request(rc_handle *rh, uint8_t code, const radcli_avp_list *se
 	return 0;
 }
 
+/*- Fill an empty secret from the "servers" file before the packet is encoded.
+ *
+ * The transport resolves it too, but only after encoding (REQ-NET2-SEND-020).
+ *
+ * @param rh a handle to parsed configuration.
+ * @param server the server the request is sent to.
+ * @param type AUTH or ACCT.
+ * @param secret the server entry's secret; filled in place when empty.
+ * @return 0 on success, -1 if the server has no secret anywhere.
+ -*/
+static int resolve_secret(rc_handle *rh, const char *server, rc_type type,
+			  char secret[MAX_SECRET_LENGTH + 1])
+{
+	struct addrinfo *info;
+
+	if (secret[0] != '\0' || rh->so.static_secret != NULL)
+		return 0;
+	if (radcli2_priv_find_server_addr(rh, server, &info, secret, type) != 0) {
+		rc_log(LOG_ERR, "no secret found for server %s", server);
+		return -1;
+	}
+	freeaddrinfo(info);
+	return 0;
+}
+
 /*- Builds a wire packet for (code, send) and hands it to
  * radcli_transport_exchange() against (server, svc_port, secret). Shared by
  * radcli_request_perform() and lib/aaa2.c's radcli_aaa(), so both build the
@@ -323,7 +348,7 @@ int radcli_encode_request(rc_handle *rh, uint8_t code, const radcli_avp_list *se
  * @param send the attributes to encode.
  * @param server the server to resolve and contact.
  * @param svc_port overrides the resolved port when non-zero.
- * @param secret the shared secret.
+ * @param secret the shared secret; filled from the "servers" file when empty.
  * @param timeout_ms per-attempt reply wait, in milliseconds.
  * @param retries additional retransmit attempts after the first.
  * @param no_wait nonzero to send once and return without waiting for a
@@ -351,6 +376,9 @@ int radcli_do_exchange(rc_handle *rh, uint8_t code, const radcli_avp_list *send,
 	uint8_t id;
 	int slot;
 	int result;
+
+	if (resolve_secret(rh, server, type, secret) != 0)
+		return ERROR_RC;
 
 	if (radcli2_priv_reqreg_pick_id(rh, &id, &slot) != 0)
 		return ERROR_RC;
@@ -422,6 +450,9 @@ int radcli_request_perform(radcli_request *r, unsigned flags)
 		int send_len;
 		uint8_t id;
 		int slot;
+
+		if (resolve_secret(r->rh, r->server, r->type, r->secret) != 0)
+			return RADCLI_ERROR;
 
 		/* Reserve the Identifier before encoding: it is itself covered
 		 * by the Message-Authenticator HMAC below, so it cannot be
