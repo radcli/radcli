@@ -6,6 +6,9 @@
   foreign datagrams are discarded instead of aborting the request or
   redirecting its retransmissions. A server on a multi-homed host must now
   reply from the address it was queried on.
+- Fixed radcli_request_perform() and radcli_aaa() sending requests keyed with
+  an empty secret when the secret is set only in a legacy "servers" file;
+  such requests were discarded by the server.
 
 
 * Version 2.0.2 (released 2026-11-15)

@@ -47,6 +47,7 @@ ACCOUNTING_RESPONSE = 5
 ATTR_SERVICE_TYPE        = 6   # value 2 = Framed-User
 ATTR_FRAMED_PROTOCOL     = 7   # value 1 = PPP
 ATTR_FRAMED_IP_ADDRESS   = 8
+ATTR_TUNNEL_PASSWORD     = 69
 ATTR_MESSAGE_AUTHENTICATOR = 80
 
 MA_LEN = 16  # HMAC-MD5 digest size
@@ -121,6 +122,23 @@ def build_reply_attrs(attrs_mode='normal'):
     attrs += build_ipv4_attr(ATTR_FRAMED_IP_ADDRESS, '192.168.1.190')
     return attrs
 
+def build_tunnel_password_attr(value, secret, req_auth):
+    """RFC 2868 SS3.5 Tunnel-Password: Tag, Salt (high bit set), then a
+    length octet plus value, zero-padded to 16 octets, encrypted with
+    b(1) = MD5(secret + Request Authenticator + Salt), b(i) = MD5(secret + c(i-1))."""
+    salt = bytes([0x80 | 0x15, 0x2a])
+    plain = bytes([len(value)]) + value
+    plain += bytes((16 - len(plain) % 16) % 16)
+    prev = req_auth + salt
+    cipher = b''
+    for i in range(0, len(plain), 16):
+        b = hashlib.md5(secret.encode() + prev).digest()
+        block = bytes(x ^ y for x, y in zip(plain[i:i + 16], b))
+        cipher += block
+        prev = block
+    data = bytes([1]) + salt + cipher
+    return struct.pack('!BB', ATTR_TUNNEL_PASSWORD, 2 + len(data)) + data
+
 def build_ma_attr(value=None):
     """Build a Message-Authenticator TLV (type=80, len=18, value=16 bytes)."""
     v = value if value is not None else bytes(MA_LEN)
@@ -136,14 +154,46 @@ def compute_hmac_md5(packet, secret):
     """HMAC-MD5 over the full packet (MA value must already be zeroed)."""
     return hmac.new(secret.encode(), packet, hashlib.md5).digest()
 
+def request_verification_error(data, secret):
+    """
+    Return why a request is not keyed with secret, or None if it is: an
+    Access-Request's Message-Authenticator (RFC 2869 SS5.14) or an
+    Accounting-Request's Request Authenticator (RFC 2866 SS3).
+    """
+    code, _ident, length = struct.unpack('!BBH', data[:4])
+    if length < 20 or length > len(data):
+        return 'bad Length'
+    pkt = data[:length]
+
+    if code == ACCOUNTING_REQUEST:
+        expected = hashlib.md5(pkt[:4] + bytes(16) + pkt[20:] + secret.encode()).digest()
+        if not hmac.compare_digest(expected, pkt[4:20]):
+            return 'bad Request Authenticator'
+        return None
+
+    off = 20
+    while off + 2 <= length:
+        attr_type, attr_len = pkt[off], pkt[off + 1]
+        if attr_len < 2 or off + attr_len > length:
+            return 'malformed attributes'
+        if attr_type == ATTR_MESSAGE_AUTHENTICATOR and attr_len == 2 + MA_LEN:
+            zeroed = pkt[:off + 2] + bytes(MA_LEN) + pkt[off + 2 + MA_LEN:]
+            if not hmac.compare_digest(compute_hmac_md5(zeroed, secret),
+                                       pkt[off + 2:off + 2 + MA_LEN]):
+                return 'bad Message-Authenticator'
+            return None
+        off += attr_len
+    return 'no Message-Authenticator'
+
 def handle_packet(data, secret, msg_auth_mode, attrs_mode='normal', no_reply=False,
-                  reply_code=ACCESS_ACCEPT):
+                  reply_code=ACCESS_ACCEPT, verify_request=False, tunnel_password=None):
     """
     Parse an Access-Request or Accounting-Request and build the matching
     reply. Returns the response bytes, or None if the packet's code is not
-    recognized or --no-reply was requested (the packet is still logged as
-    received either way -- see the print() below -- it is simply not
-    answered, e.g. to test a non-blocking/fire-and-forget client path).
+    recognized, --no-reply was requested, or --verify-request found the
+    request not keyed with secret (the packet is still logged as received
+    either way -- see the print() below -- it is simply not answered, e.g.
+    to test a non-blocking/fire-and-forget client path).
     """
     if len(data) < 20:
         return None
@@ -157,6 +207,13 @@ def handle_packet(data, secret, msg_auth_mode, attrs_mode='normal', no_reply=Fal
     code_name = 'Access-Request' if code == ACCESS_REQUEST else 'Accounting-Request'
     print(f"radius-server: received {code_name} id={ident}", flush=True)
 
+    if verify_request:
+        error = request_verification_error(data, secret)
+        if error is not None:
+            # Silently discarded, as RFC 2869 SS5.14 and RFC 2866 SS3 require.
+            print(f"radius-server: discarding {code_name} id={ident}: {error}", flush=True)
+            return None
+
     if no_reply:
         return None
 
@@ -168,13 +225,17 @@ def handle_packet(data, secret, msg_auth_mode, attrs_mode='normal', no_reply=Fal
             ACCOUNTING_RESPONSE, ident, total_len, req_auth, b'', secret)
         return struct.pack('!BBH', ACCOUNTING_RESPONSE, ident, total_len) + resp_auth
 
-    return build_access_reply(ident, req_auth, secret, msg_auth_mode, attrs_mode, reply_code)
+    return build_access_reply(ident, req_auth, secret, msg_auth_mode, attrs_mode, reply_code,
+                              tunnel_password)
 
-def build_access_reply(ident, req_auth, secret, msg_auth_mode, attrs_mode, reply_code):
+def build_access_reply(ident, req_auth, secret, msg_auth_mode, attrs_mode, reply_code,
+                       tunnel_password=None):
     """Build the reply to an Access-Request with Identifier ident."""
     # Build attribute payload.  Per draft-ietf-radext-deprecating-radius,
     # Message-Authenticator MUST be the first attribute in the response.
     reply_attrs = build_reply_attrs(attrs_mode)
+    if tunnel_password is not None:
+        reply_attrs += build_tunnel_password_attr(tunnel_password.encode(), secret, req_auth)
     if msg_auth_mode == 'absent':
         attrs = reply_attrs
         ma_offset = None
@@ -258,7 +319,8 @@ def forged_reject_for(request, secret, msg_auth_mode, attrs_mode):
 def run(port, secret, msg_auth_mode, attrs_mode='normal', no_reply=False, bind_addr='0.0.0.0',
         stale_truncated=False, spoof_source=False, reply_code=ACCESS_ACCEPT,
         stray_first=False, short_datagrams_first=False, other_port_first=False,
-        spoof_address=False, bad_resp_auth=False, forged_first=False):
+        spoof_address=False, bad_resp_auth=False, forged_first=False, verify_request=False,
+        tunnel_password=None):
     family = socket.AF_INET6 if ':' in bind_addr else socket.AF_INET
     sock = socket.socket(family, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -269,7 +331,8 @@ def run(port, secret, msg_auth_mode, attrs_mode='normal', no_reply=False, bind_a
     answered_from_other_port = False
     while True:
         data, addr = sock.recvfrom(4096)
-        response = handle_packet(data, secret, msg_auth_mode, attrs_mode, no_reply, reply_code)
+        response = handle_packet(data, secret, msg_auth_mode, attrs_mode, no_reply, reply_code,
+                                 verify_request, tunnel_password)
         if response is None:
             continue
         if bad_resp_auth:
@@ -441,6 +504,14 @@ def main():
                         help='RADIUS code to answer an Access-Request with, otherwise '
                              'built exactly like the Access-Accept (default 2). UDP '
                              'transport only.')
+    parser.add_argument('--verify-request', action='store_true',
+                        help='Discard, without replying, an Access-Request whose '
+                             'Message-Authenticator or an Accounting-Request whose Request '
+                             'Authenticator does not verify against --secret. UDP transport '
+                             'only.')
+    parser.add_argument('--reply-tunnel-password', dest='tunnel_password', default=None,
+                        help='Add this value to every Access-Accept as a salt-encrypted '
+                             'Tunnel-Password (RFC 2868 SS3.5). UDP transport only.')
     args = parser.parse_args()
 
     if args.transport == 'tls':
@@ -449,12 +520,13 @@ def main():
         if (args.no_reply or args.stale_truncated or args.spoof_source or
                 args.stray_first or args.short_datagrams_first or
                 args.other_port_first or args.spoof_address or
-                args.bad_resp_auth or args.forged_first or
-                args.reply_code != ACCESS_ACCEPT):
+                args.bad_resp_auth or args.forged_first or args.verify_request or
+                args.tunnel_password is not None or args.reply_code != ACCESS_ACCEPT):
             parser.error('--no-reply/--stale-truncated/--spoof-source/--stray-first/'
                          '--short-datagrams-first/--other-port-first/--spoof-address/'
-                         '--bad-resp-auth/--forged-first/--reply-code are only supported '
-                         'with --transport udp')
+                         '--bad-resp-auth/--forged-first/--verify-request/'
+                         '--reply-tunnel-password/--reply-code are only supported with '
+                         '--transport udp')
         run_tls(args.port, args.secret, args.msg_auth, args.tls_cert, args.tls_key, args.attrs)
     else:
         if args.spoof_address and ':' in args.bind:
@@ -462,7 +534,8 @@ def main():
         run(args.port, args.secret, args.msg_auth, args.attrs, args.no_reply, args.bind,
             args.stale_truncated, args.spoof_source, args.reply_code, args.stray_first,
             args.short_datagrams_first, args.other_port_first, args.spoof_address,
-            args.bad_resp_auth, args.forged_first)
+            args.bad_resp_auth, args.forged_first, args.verify_request,
+            args.tunnel_password)
 
 if __name__ == '__main__':
     main()

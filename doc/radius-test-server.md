@@ -19,6 +19,9 @@ real `radiusd`/`freeradius` in `PATH`. Currently used by:
   path (`--stray-first`, `--stale-truncated`, `--short-datagrams-first`,
   `--spoof-source`, `--spoof-address`, `--other-port-first`, `--bad-resp-auth`,
   `--forged-first`, `--msg-auth`)
+- `tests/request-servers-file-tests.sh` — radcli2 requests keyed with a
+  secret from a `servers` file (`--verify-request`, `--reply-tunnel-password`,
+  `--no-reply`)
 
 ## Invocation
 
@@ -28,7 +31,8 @@ python3 tests/radius-server.py [--port PORT] [--secret SECRET] \
                                [--stale-truncated] [--spoof-source]
                                [--reply-code N] [--stray-first]
                                [--short-datagrams-first] [--other-port-first]
-                               [--spoof-address]
+                               [--spoof-address] [--verify-request]
+                               [--reply-tunnel-password VALUE]
 ```
 
 | Option | Default | Meaning |
@@ -46,6 +50,8 @@ python3 tests/radius-server.py [--port PORT] [--secret SECRET] \
 | `--other-port-first` | off | Answer the first request only with a reply under the next Identifier, from a different local port; answer later requests normally (UDP transport only) |
 | `--bad-resp-auth` | off | Flip one bit of every reply's Response Authenticator, leaving the rest of the reply, a Message-Authenticator included, valid (UDP transport only) |
 | `--forged-first` | off | Send an Access-Reject with the request's Identifier, a valid Message-Authenticator and a wrong Response Authenticator ahead of each reply (UDP transport only) |
+| `--verify-request` | off | Discard, without replying, an Access-Request whose Message-Authenticator or an Accounting-Request whose Request Authenticator does not verify against `--secret` (UDP transport only) |
+| `--reply-tunnel-password` | none | Add this value to every Access-Accept as a salt-encrypted Tunnel-Password (RFC 2868 §3.5), keyed with `--secret` and the request's Request Authenticator (UDP transport only) |
 
 The server accepts one UDP packet at a time and, unless `--no-reply` or
 `--stale-truncated` is given, sends one reply, looping forever. It exits when killed (SIGTERM/SIGKILL). Every
@@ -140,6 +146,28 @@ that acted on it ends with a different result than the real reply gives.
 The same scripts check that the request completes with the real reply,
 i.e. that the forged one was neither used nor ended the wait
 (`REQ-NET-SEC-004`, `REQ-NET-NET-009`).
+
+### `--verify-request`
+
+Checks that the client keyed the request with `--secret`: an
+Access-Request's Message-Authenticator (RFC 2869 §5.14; one is required) or
+an Accounting-Request's Request Authenticator (RFC 2866 §3). A request that
+fails is logged as `radius-server: discarding <Access-Request|Accounting-Request>
+id=<N>: <reason>` and silently discarded, as those RFCs require of a real
+server, so the client times out. Without it the server never checks a
+request, so a client that encoded with the wrong secret but verifies the
+reply with the right one would still succeed.
+`tests/request-servers-file-tests.sh` uses it to check the secret radcli
+resolves from a `servers` file (`REQ-NET2-SEND-020`).
+
+### `--reply-tunnel-password`
+
+Adds a Tunnel-Password attribute (RFC 2868 §3.5) after the other reply
+attributes of every Access-Accept. Its value is encrypted with `--secret`
+and the request's Request Authenticator, so a client recovers the plaintext
+only if it decodes the reply with that same secret, which checks the
+client's decoding as well as its verification of the reply.
+`tests/request-servers-file-tests.sh` checks the decrypted value.
 
 ---
 
