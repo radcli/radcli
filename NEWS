@@ -1,4 +1,4 @@
-* Version 2.0.3 (unreleased)
+* Version 2.0.3 (released 2026-12-17)
 - Fixed issue in radcli_ctx_get_poll that did not report the DAE listener
   when setup with TLS or DTLS server.
 - Hardened blocking requests over UDP: replies are accepted only from the
