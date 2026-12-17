@@ -846,10 +846,15 @@ confirms decoding with the wrong secret does not
 raise a hard error and does not yield the correct plaintext.
 **Links:** REQ-AVP2-ERR-029, REQ-AVP2-ERR-032
 
-### REQ-AVP2-SEC-031 — radcli_avp_encode() implements RFC 2865 §5.2 User-Password encryption for an "encrypt=User-Password"-flagged attribute, padding to a 16-byte boundary and rejecting rather than truncating an over-length password
+### REQ-AVP2-SEC-031 — radcli_avp_encode() implements RFC 2865 §5.2 User-Password encryption for attribute 2 and any "encrypt=User-Password"-flagged attribute, padding to a 16-byte boundary and rejecting rather than truncating an over-length password
 
 **Requirement:** For an attribute the dictionary flags `encrypt=User-Password`
-(`radcli_dict_flags_by_id()`'s `encrypt_type == 1`), `radcli_avp_encode()`
+(`radcli_dict_flags_by_id()`'s `encrypt_type == 1`), and for the standard
+(vendor 0) attribute 2, `User-Password`, whether or not the dictionary flags
+it — RFC 2865 §5.2 makes the hiding part of the attribute's definition, so a
+dictionary loaded with `RADCLI_CTX_NO_BUILTIN_DICT` that omits the flag, or
+an id-2 alias without it, MUST NOT cause the password to be sent in the
+clear — `radcli_avp_encode()`
 MUST encrypt the stored value per RFC 2865 §5.2 (`b(1) =
 MD5(secret‖request_authenticator)`, `b(i) = MD5(secret‖ciphertext(i-1))` for
 `i > 1`, XORed against each 16-byte plaintext block, zero-padded up to a
@@ -866,12 +871,18 @@ own list should contain.
 **Strength:** MUST
 **Status:** DERIVED
 **Source:** lib/avp.c (`user_password_encrypt`), lib/avp.c
-(`radcli_avp_encode()`'s `encrypt_type == 1` branch)
+(`radcli_avp_encode()`'s `encrypt_type == 1` branch and its vendor-0
+attribute-2 override)
 **Acceptance:** [SEC] positive, local — `tests/avp-codec.c`'s "User-Password
 encryption" section encrypts
 a 7-byte (one block) and a 20-byte (two block) password against vectors
 computed independently in Python (`hashlib.md5`), confirming both the
-ciphertext and `n_encrypted`. [ERR] negative, local —
+ciphertext and `n_encrypted`. [SEC] positive, local — its "unflagged
+attribute 2" section loads, under `RADCLI_CTX_NO_BUILTIN_DICT`, a dictionary
+defining `User-Password` (2) without `encrypt=` and confirms the same
+one-block vector and `n_encrypted == 1`; [ERR] negative — that encoding
+without a secret is refused, and a vendor-scoped attribute numbered 2 is
+still encoded unencrypted. [ERR] negative, local —
 the same section confirms a password one byte over
 `AUTH_PASS_LEN` is rejected rather than truncated;
 its "User-Password without a secret" section confirms encoding without a secret is refused
@@ -884,20 +895,22 @@ rather than sent as plaintext.
 `radcli_dict_flags_by_id()` for every attribute it encodes and treat the
 result as a whitelist, not a blocklist: an attribute is encoded unencrypted
 only when the dictionary carries no `encrypt=` flag for it at all
-(`encrypt_type == 0`); `encrypt_type == 1` (`User-Password`) is encrypted
+(`encrypt_type == 0`) and it is not the vendor-0 attribute 2
+(REQ-AVP2-SEC-031); `encrypt_type == 1` (`User-Password`) is encrypted
 per REQ-AVP2-SEC-031; every other non-zero `encrypt_type` (`2`,
 `Tunnel-Password`, today) MUST cause `radcli_avp_encode()` to log at
 `LOG_ERR` and return `-1` without writing any output, rather than falling
 back to sending the value in the clear. This whitelist design means a
 dictionary addition can never silently cause `radcli_avp_encode()`
 to start sending something in the clear that the *code* does not yet know
-how to encrypt — it can only fail closed. It cannot, by itself, catch a
-dictionary that is simply missing an `encrypt=` flag it should carry; that
-gap is what `n_encrypted` (REQ-AVP2-SEC-031) exists for.
+how to encrypt — it can only fail closed. Apart from `User-Password`
+(attribute 2, always encrypted per REQ-AVP2-SEC-031), it cannot, by itself,
+catch a dictionary that is simply missing an `encrypt=` flag it should
+carry; that gap is what `n_encrypted` (REQ-AVP2-SEC-031) exists for.
 **Strength:** MUST
 **Status:** DERIVED
 **Source:** lib/avp.c (`radcli_avp_encode()`'s
-`switch (fl ? fl->encrypt_type : 0)`, `default:` branch)
+`switch (encrypt_type)`, `default:` branch)
 **Acceptance:** not exercised by the current local test suite
 (`tests/avp-codec.c` exercises `encrypt_type == 0`/`1` but the bundled
 dictionary defines no attribute with `encrypt_type == 2` on the encode
