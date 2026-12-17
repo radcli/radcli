@@ -67,9 +67,54 @@ static int is_unsigned_decimal(char const *s)
  * lib/dict2.h's radcli_dict_flags comment) -- so that is not treated as a
  * conflict, only a same-name (or same-attribute-same-value, for VALUE)
  * redefinition is. */
+/*- Tell whether older dictionaries used one attribute type to stand in for
+ * another that radcli could not yet express.
+ *
+ * @param legacy the type an older dictionary declares.
+ * @param type the type it stands in for.
+ * @return 1 if legacy stands in for type, 0 otherwise.
+ -*/
+static int dict2_type_stands_in(radcli_attr_type legacy, radcli_attr_type type)
+{
+	if (legacy == RADCLI_TYPE_STRING) {
+		if (type == RADCLI_TYPE_TEXT || type == RADCLI_TYPE_IFID ||
+		    type == RADCLI_TYPE_IPV6ADDR)
+			return 1;
+		return 0;
+	}
+	if (legacy == RADCLI_TYPE_INTEGER) {
+		if (type == RADCLI_TYPE_DATE || type == RADCLI_TYPE_IPADDR)
+			return 1;
+		return 0;
+	}
+	return 0;
+}
+
+/*- Tell whether two attributes have the same type, or types one of which
+ * older dictionaries used to stand in for the other.
+ *
+ * @param a one attribute.
+ * @param b the other attribute.
+ * @return 1 if compatible, 0 otherwise.
+ -*/
+static int dict2_types_compatible(const struct radcli_dict_attr *a,
+				  const struct radcli_dict_attr *b)
+{
+	radcli_attr_type ta = radcli_attr_def_type((const radcli_attr_def *)a);
+	radcli_attr_type tb = radcli_attr_def_type((const radcli_attr_def *)b);
+
+	if (ta == tb)
+		return 1;
+	if (dict2_type_stands_in(ta, tb))
+		return 1;
+	if (dict2_type_stands_in(tb, ta))
+		return 1;
+	return 0;
+}
+
 /*- Check a candidate attribute against any already-loaded entry of the
  * same name -- see the comment above for the shared dict2_check_*()
- * contract.
+ * contract; a type-compatible redefinition counts as identical.
  *
  * @param rh a handle to parsed configuration.
  * @param cand the not-yet-inserted candidate attribute.
@@ -92,7 +137,7 @@ static int dict2_check_attr(rc_handle *rh, const struct radcli_dict_attr *cand,
 	if (existing == NULL)
 		return 0;
 
-	if (existing->value == cand->value && existing->type == cand->type)
+	if (existing->value == cand->value && dict2_types_compatible(existing, cand))
 		return 1;
 
 	if (line_no > 0)

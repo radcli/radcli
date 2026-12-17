@@ -333,7 +333,7 @@ later by `BEGIN-VENDOR V` succeeds; `rc_dict_findvend(rh, "v")` (any case)
 returns the entry with `vendorpec == 99`.
 **Links:** REQ-DICT-DATA-003, REQ-DICT-DATA-006
 
-### REQ-DICT-DATA-005 — a redefinition identical to an already-loaded entry is deduplicated; a conflicting one fails the load
+### REQ-DICT-DATA-005 — a redefinition identical or type-compatible to an already-loaded entry is deduplicated; a conflicting one fails the load
 
 **Requirement:** Every successful `ATTRIBUTE`/`VALUE`/`VENDOR` parse, and
 every `rc_dict_addattr()`/`rc_dict_addval()`/`rc_dict_addvend()` call, MUST
@@ -348,7 +348,17 @@ for a VALUE, same PEC for a vendor), the candidate MUST be discarded without
 being inserted and without error -- this is what makes loading the same
 dictionary content twice (e.g. the built-in RFC dictionary and a
 `dictionary=` file that repeats some of the same standard attributes,
-REQ-DICT-INIT-003) cost no extra memory. If one exists with a *conflicting*
+REQ-DICT-INIT-003) cost no extra memory. An `ATTRIBUTE` redefinition with
+the same id and vendor whose type differs only by a pairing older
+dictionaries used to stand in for a type radcli could not yet express is
+*compatible* and MUST be treated the same way: `string` against `text`,
+`ifid` or `ipv6addr`, and `integer` against `date` or `ipv4addr`, in either
+order. The already-loaded definition -- in practice the built-in one,
+with its type and its `encrypt=`/`has_tag`/`gigawords=` flags -- is kept,
+so a radcli 1.x-era `dictionary=` file declaring e.g. `User-Name` as
+`string` loads on top of the built-in dictionary. Any other type
+difference (e.g. `string` against `integer`, or `integer` against `text`)
+is a conflict. If one exists with a *conflicting*
 definition, the candidate MUST be discarded, a warning naming both
 definitions MUST be logged, and the whole parse/add call MUST fail. This
 means a `dictionary=` file can no longer silently override a built-in
@@ -361,7 +371,15 @@ redeclaration is now a load error, not an override.
 `VALUE`/`VENDOR` branches and `radcli_dict_attr_add`/`value_add`/`vendor_add`)
 **Acceptance:** [DATA] positive, local — loading the same dictionary buffer
 twice succeeds both times and yields the same single entry (no duplicate
-allocation) on lookup. [ERR] negative — loading a dictionary, then a second
+allocation) on lookup. [DATA] positive, local — on a context with the
+built-in dictionary, a buffer redeclaring `User-Name`, `Framed-Interface-Id`
+and `NAS-IPv6-Address` as `string`, `Event-Timestamp` and
+`Framed-IPX-Network` as `integer`, and `Acct-Input-Octets` without
+`gigawords=` loads; each keeps its built-in type, and
+`radcli_avp_add_gigawords64_by_num()` still works on `Acct-Input-Octets`
+(`tests/dict.c`). [ERR] negative — on the same context, `Egress-VLANID`
+redeclared as `string` and `Login-LAT-Port` as `integer` each fail the
+load. [ERR] negative — loading a dictionary, then a second
 one redefining the same attribute name with a different numeric id, fails
 the second load and logs a warning naming both definitions;
 `rc_dict_findattr()` still returns the first (only) definition. Symmetric
@@ -703,8 +721,8 @@ the path and `strerror`.
 `rc_read_dictionary()` (so it — unlike the built-in buffer load — MAY use
 `$INCLUDE`, per REQ-DICT-INIT-002/004) after the built-in RFC dictionary has
 already been loaded (REQ-DICT-INIT-003). A standard attribute the named file
-redeclares identically to the built-in definition is deduplicated, at no
-extra cost; one it redeclares with a conflicting definition fails the whole
+redeclares identically, or with a compatible type, to the built-in
+definition is deduplicated, at no extra cost; one it redeclares with a conflicting definition fails the whole
 `rc_read_config()` call, per REQ-DICT-DATA-005 — the named file can no
 longer silently override a built-in attribute's definition. If unset,
 `rc_read_config()` proceeds with only the built-in dictionary loaded — this

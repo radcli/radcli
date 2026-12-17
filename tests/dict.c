@@ -714,6 +714,78 @@ int main(int argc, char **argv)
 		radcli_ctx_free(ctx);
 	}
 
+	/* --- A radcli 1.x-era dictionary redeclaring built-in attributes with
+	 * the types it used to stand in for text/ifid/ipv6addr/date/ipv4addr
+	 * must load on top of the built-in one, which keeps its definitions;
+	 * any other type difference is still a conflict. --- */
+	{
+		const char legacy_dict[] =
+			"ATTRIBUTE User-Name 1 string\n"
+			"ATTRIBUTE Framed-IPX-Network 23 integer\n"
+			"ATTRIBUTE Acct-Input-Octets 42 integer\n"
+			"ATTRIBUTE Event-Timestamp 55 integer\n"
+			"ATTRIBUTE NAS-IPv6-Address 95 string\n"
+			"ATTRIBUTE Framed-Interface-Id 96 string\n";
+		const char string_for_integer_dict[] =
+			"ATTRIBUTE Egress-VLANID 56 string\n";
+		const char integer_for_text_dict[] =
+			"ATTRIBUTE Login-LAT-Port 63 integer\n";
+		static const struct {
+			const char *name;
+			radcli_attr_type type;
+		} kept[] = {
+			{ "User-Name", RADCLI_TYPE_TEXT },
+			{ "Framed-IPX-Network", RADCLI_TYPE_IPADDR },
+			{ "Acct-Input-Octets", RADCLI_TYPE_INTEGER },
+			{ "Event-Timestamp", RADCLI_TYPE_DATE },
+			{ "NAS-IPv6-Address", RADCLI_TYPE_IPV6ADDR },
+			{ "Framed-Interface-Id", RADCLI_TYPE_IFID },
+		};
+		radcli_avp_list *gl;
+		unsigned i;
+
+		ctx = radcli_ctx_new(0);
+		assert(ctx != NULL);
+		ret = radcli_ctx_read_dictionary_from_buffer(ctx, legacy_dict, sizeof(legacy_dict));
+		if (ret != 0) {
+			fprintf(stderr, "error: a dictionary redeclaring built-in attributes "
+					"with compatible types was rejected\n");
+			exit(1);
+		}
+		for (i = 0; i < (sizeof(kept) / sizeof(kept[0])); i++) {
+			d = radcli_dict_lookup(ctx, kept[i].name);
+			if (d == NULL || radcli_attr_def_type(d) != kept[i].type) {
+				fprintf(stderr, "error: %s did not keep its built-in type after "
+						"a compatible redeclaration\n", kept[i].name);
+				exit(1);
+			}
+		}
+		gl = radcli_avp_list_new();
+		assert(gl != NULL);
+		if (radcli_avp_add_gigawords64_by_num(ctx, gl, 42, 0, UINT64_C(5000000000)) != 0) {
+			fprintf(stderr, "error: a redeclaration without gigawords= dropped "
+					"Acct-Input-Octets' built-in Gigawords pairing\n");
+			exit(1);
+		}
+		radcli_avp_list_free(gl);
+
+		ret = radcli_ctx_read_dictionary_from_buffer(ctx, string_for_integer_dict,
+							     sizeof(string_for_integer_dict));
+		if (ret == 0) {
+			fprintf(stderr, "error: Egress-VLANID redeclared as string over the "
+					"built-in integer was accepted\n");
+			exit(1);
+		}
+		ret = radcli_ctx_read_dictionary_from_buffer(ctx, integer_for_text_dict,
+							     sizeof(integer_for_text_dict));
+		if (ret == 0) {
+			fprintf(stderr, "error: Login-LAT-Port redeclared as integer over the "
+					"built-in text was accepted\n");
+			exit(1);
+		}
+		radcli_ctx_free(ctx);
+	}
+
 	printf("radcli2 dict: all tests passed\n");
 
 	return 0;
