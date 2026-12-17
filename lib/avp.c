@@ -1423,11 +1423,13 @@ int radcli_avp_get_gigawords64_by_num(const radcli_ctx *ctx, const radcli_avp_li
  * never because radcli_avp_encode() simply did not recognise that
  * it does. Note that this whitelist only guards against attributes this
  * function *refuses*; it does not by itself guarantee the dictionary is
- * *correct* -- a dictionary missing "encrypt=User-Password" on
- * User-Password would send it as plaintext, no differently than any other
- * unflagged attribute, and this function has no way to tell that apart
- * from a legitimately unflagged one. The n_encrypted out-parameter below
- * exists for exactly that: a caller who knows how many attributes in
+ * *correct* -- a dictionary missing "encrypt=User-Password" on an
+ * attribute that needs it would send it as plaintext, no differently than
+ * any other unflagged attribute, and this function has no way to tell that
+ * apart from a legitimately unflagged one -- except User-Password itself
+ * (vendor 0, attribute 2), which is always encrypted since RFC 2865 SS5.2
+ * makes the hiding part of its definition. The n_encrypted out-parameter
+ * below exists for the other cases: a caller who knows how many attributes in
  * their own list *should* be RFC 2865 SS5.2-encrypted can compare against
  * it and refuse to send on a mismatch, catching a misloaded or
  * mis-edited dictionary that this function's own whitelist logic cannot
@@ -1763,7 +1765,8 @@ int radcli_avp_decode(rc_handle const *rh, const char *secret,
  * because this function failed to recognise that it does -- but the
  * whitelist can only catch attributes it knows to refuse, not a dictionary
  * that is simply missing "encrypt=User-Password" on an attribute that
- * should have it (see the wire-codec comment above for why). If
+ * should have it (see the wire-codec comment above for why); User-Password
+ * itself (vendor 0, attribute 2) is encrypted regardless of the flag. If
  * n_encrypted is non-NULL, it is set to the number of attributes this call
  * routed through the RFC 2865 SS5.2 path -- a caller who knows how many
  * User-Password-like attributes their own list should contain can compare
@@ -1796,6 +1799,7 @@ int radcli_avp_encode(rc_handle const *rh, const radcli_avp_list *l, const char 
 	uint8_t *attr_start, *attr_len_ptr, *vsa_len_ptr;
 	uint32_t vendor, attrid, netval;
 	radcli_attr_type t;
+	int encrypt_type;
 
 	if (rh == NULL || list == NULL)
 		return -1;
@@ -1823,7 +1827,14 @@ int radcli_avp_encode(rc_handle const *rh, const radcli_avp_list *l, const char 
 		 * enumerated attribute list means a dictionary addition can never
 		 * silently start sending something in the clear that was supposed
 		 * to be encrypted. */
-		switch (fl ? fl->encrypt_type : 0) {
+		encrypt_type = fl ? fl->encrypt_type : 0;
+		/* RFC 2865 SS5.2 hiding is part of User-Password's definition, not
+		 * a dictionary option: one loaded without the built-in dictionary,
+		 * or an id-2 alias, may omit the flag. */
+		if (vendor == 0 && attrid == PW_USER_PASSWORD && encrypt_type == 0)
+			encrypt_type = 1;
+
+		switch (encrypt_type) {
 		case 0:
 			break;
 		case 1: {

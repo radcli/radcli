@@ -1,3 +1,10 @@
+* Version 2.0.4 (unreleased)
+- Hardened the radcli2 encoder: User-Password is now always hidden as
+  RFC 2865 section 5.2 requires, even when a dictionary loaded with
+  RADCLI_CTX_NO_BUILTIN_DICT defines it without encrypt=User-Password;
+  previously it was sent in the clear.
+
+
 * Version 2.0.3 (released 2026-12-17)
 - Fixed issue in radcli_ctx_get_poll that did not report the DAE listener
   when setup with TLS or DTLS server.

@@ -884,6 +884,70 @@ int main(int argc, char **argv)
 		radcli_avp_list_free(l2);
 	}
 
+	/* --- encode: RFC 2865 SS5.2 hiding is mandatory for attribute 2, so a
+	 * dictionary that defines it without encrypt=User-Password must not
+	 * make it go out in the clear; a vendor attribute numbered 2 is not
+	 * User-Password and stays unencrypted. --- */
+
+	{
+		static const char unflagged_dict[] =
+"ATTRIBUTE	User-Password		2	string\n"
+"VENDOR		Test			32473\n"
+"ATTRIBUTE	Test-Two		2	string	vendor=Test\n";
+		static const char secret[] = "testing123";
+		static const uint8_t req_auth[AUTH_VECTOR_LEN] = {
+			0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
+			0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f,
+		};
+		/* Same Python-computed vector as the one-block case above. */
+		static const uint8_t want_cipher[] = {
+			0xe5, 0xdd, 0x6a, 0xb8, 0x47, 0x89, 0x5b, 0x1a,
+			0x10, 0x46, 0x07, 0x24, 0x00, 0x14, 0x82, 0x8b,
+		};
+		radcli_ctx *uctx = radcli_ctx_new(RADCLI_CTX_NO_BUILTIN_DICT);
+		const radcli_attr_def *u_pass, *u_vsa;
+		radcli_avp_list *l3;
+		size_t n_enc = 0;
+		int len;
+
+		assert(uctx != NULL);
+		if (radcli_ctx_read_dictionary_from_buffer(uctx, unflagged_dict, sizeof(unflagged_dict) - 1) != 0) {
+			fprintf(stderr, "error: failed to load the unflagged User-Password dictionary\n");
+			exit(1);
+		}
+		u_pass = radcli_dict_lookup(uctx, "User-Password");
+		u_vsa = radcli_dict_lookup(uctx, "Test-Two");
+		assert(u_pass != NULL && u_vsa != NULL);
+
+		l3 = radcli_avp_list_new();
+		assert(radcli_avp_add_str(l3, u_pass, "s3cr3t!") == 0);
+		len = radcli_avp_encode(uctx, l3, secret, req_auth, buf, sizeof(buf), &n_enc);
+		if (len != 2 + (int)sizeof(want_cipher) || buf[0] != 2 ||
+		    memcmp(buf + 2, want_cipher, sizeof(want_cipher)) != 0 || n_enc != 1) {
+			fprintf(stderr, "error: an unflagged attribute 2 was not "
+					"encrypted as User-Password\n");
+			exit(1);
+		}
+		if (radcli_avp_encode(uctx, l3, NULL, NULL, buf, sizeof(buf), NULL) >= 0) {
+			fprintf(stderr, "error: an unflagged attribute 2 was encoded "
+					"without a secret instead of refused\n");
+			exit(1);
+		}
+		radcli_avp_list_free(l3);
+
+		l3 = radcli_avp_list_new();
+		assert(radcli_avp_add_str(l3, u_vsa, "plain") == 0);
+		n_enc = 0;
+		len = radcli_avp_encode(uctx, l3, NULL, NULL, buf, sizeof(buf), &n_enc);
+		if (len < 5 || n_enc != 0 || memcmp(buf + len - 5, "plain", 5) != 0) {
+			fprintf(stderr, "error: a vendor attribute numbered 2 was "
+					"treated as User-Password\n");
+			exit(1);
+		}
+		radcli_avp_list_free(l3);
+		radcli_ctx_free(uctx);
+	}
+
 	radcli_ctx_free(ctx);
 
 	printf("radcli2 avp codec: all tests passed\n");
