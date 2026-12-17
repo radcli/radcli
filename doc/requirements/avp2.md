@@ -261,15 +261,16 @@ high word first (`01 23 45 67 89 ab cd ef`), then decodes them back to the
 same value; a parallel section does the same for an `ifid`-typed attribute.
 **Links:** REQ-AVP2-DATA-009, REQ-AVP2-DATA-010
 
-### REQ-AVP2-DATA-012 — radcli_avp_add_gigawords64/get_gigawords64 split/reassemble a 64-bit value across an Octets/Gigawords attribute pair (RFC 2866/RFC 2869), omitting a zero Gigawords half
+### REQ-AVP2-DATA-012 — radcli_avp_add_gigawords64/get_gigawords64 split/reassemble a 64-bit value across an Octets/Gigawords attribute pair (RFC 2866/RFC 2869), always including the Gigawords half
 
 **Requirement:** `radcli_avp_add_gigawords64(ctx, list, octets, value)` MUST
 add `octets` (which MUST be `RADCLI_TYPE_INTEGER`) as a 32-bit attribute
-holding `value`'s low 32 bits, unconditionally. If `value > UINT32_MAX`, it
-MUST additionally add `octets`'s dictionary-configured Gigawords counterpart
-(REQ-DICT-DATA-011) as a 32-bit attribute holding `value`'s high 32 bits;
-when `value` fits in 32 bits, the Gigawords attribute MUST be omitted
-entirely (not added as zero), matching how a real NAS reports it. This
+holding `value`'s low 32 bits, and `octets`'s dictionary-configured
+Gigawords counterpart (REQ-DICT-DATA-011) as a 32-bit attribute holding
+`value`'s high 32 bits, both unconditionally -- the Gigawords attribute is
+added as `0` when `value` fits in 32 bits, not omitted, so a caller whose
+accounting records must always carry both counters needs no separate
+zero-valued add (RFC 2869 SS5.1/5.2 permit either form). This
 implements RFC 2866 SS5.3/5.4 (Acct-Input/Output-Octets) paired with RFC
 2869 SS5.1/5.2 (Acct-Input/Output-Gigawords) — not `RADCLI_TYPE_INTEGER64`;
 no standard RADIUS accounting attribute uses that type.
@@ -284,7 +285,9 @@ attribute is present in `list` — its value as the high 32 bits (treated as
 **Acceptance:** [DATA] positive, local — `tests/avp.c`'s counter64 section:
 a value over 2^32 (`5000000000`) round-trips through both the Octets and
 Gigawords attributes; a value under 2^32 (`42`) round-trips through Octets
-alone, with the Gigawords attribute confirmed absent from the list. [DATA]
+plus a Gigawords attribute confirmed present with value `0`; a list built
+by hand with the Octets attribute alone still reassembles to the same
+value, the Gigawords half being treated as `0` when absent. [DATA]
 positive, requires a real FreeRADIUS server — `tests/request-freeradius.c`
 SS4 round-trips an `Acct-Input-Octets`/`-Gigawords` pair over 2^32 through a
 live accounting exchange.

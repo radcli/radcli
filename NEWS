@@ -3,6 +3,9 @@
   RFC 2865 section 5.2 requires, even when a dictionary loaded with
   RADCLI_CTX_NO_BUILTIN_DICT defines it without encrypt=User-Password;
   previously it was sent in the clear.
+- radcli_avp_add_gigawords64() now always adds the Gigawords attribute,
+  as zero when the counter fits in 32 bits; previously it was omitted.
+  Callers that added a zero Gigawords themselves should stop doing so.
 
 
 * Version 2.0.3 (released 2026-12-17)

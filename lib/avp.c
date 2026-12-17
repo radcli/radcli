@@ -1254,8 +1254,7 @@ int radcli_avp_list_error(const radcli_avp_list *list)
  * ATTRIBUTE line's "gigawords=" option, etc/dictionary), not derived from
  * its name, so passing an attribute with no such counterpart configured is
  * an error rather than a silent truncation to 32 bits. The gigawords
- * attribute is omitted from list when it would be zero (value fits in 32
- * bits), matching how a real NAS sends it.
+ * attribute is always added, as zero when value fits in 32 bits.
  *
  * @param ctx the context octets was looked up from -- the gigawords=
  *  pairing is recorded per dictionary, not on radcli_attr_def itself (that
@@ -1286,14 +1285,8 @@ int radcli_avp_add_gigawords64(radcli_ctx *ctx, radcli_avp_list *list,
 
 	if (radcli_avp_add_uint32(list, octets, (uint32_t)value) != 0)
 		return -1;
-	if (value > UINT32_MAX) {
-		/* Omitted when it would be zero, matching how a real NAS sends
-		 * it -- the previous call already added the octets attribute
-		 * either way, so a receiver with no Gigawords support still
-		 * gets the low 32 bits it always got. */
-		if (radcli_avp_add_uint32(list, gigawords, (uint32_t)(value >> 32)) != 0)
-			return -1;
-	}
+	if (radcli_avp_add_uint32(list, gigawords, (uint32_t)(value >> 32)) != 0)
+		return -1;
 	return 0;
 }
 

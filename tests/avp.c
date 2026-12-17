@@ -521,20 +521,38 @@ int main(int argc, char **argv)
 		}
 		radcli_avp_list_free(cl);
 
-		/* A count under 2^32: the Gigawords attribute must be omitted --
-		 * matching how a real NAS sends it -- not added as zero. */
+		/* A count under 2^32: the Gigawords attribute must still be
+		 * present, as zero. */
 		cl = radcli_avp_list_new();
 		assert(cl != NULL);
 		if (radcli_avp_add_gigawords64(ctx, cl, d_octets, 42) != 0) {
 			fprintf(stderr, "error: radcli_avp_add_gigawords64() failed (small value)\n");
 			exit(1);
 		}
-		if (radcli_avp_get(cl, d_gigawords, 0) != NULL) {
-			fprintf(stderr, "error: radcli_avp_add_gigawords64() added a zero "
-					"Gigawords attribute\n");
+		{
+			const radcli_avp *ga = radcli_avp_get(cl, d_gigawords, 0);
+			uint32_t g32 = 1;
+
+			if (ga == NULL || radcli_avp_get_uint32(ga, &g32) != 0 || g32 != 0) {
+				fprintf(stderr, "error: radcli_avp_add_gigawords64() did not add a "
+						"zero Gigawords attribute for a value under 2^32\n");
+				exit(1);
+			}
+		}
+		if (radcli_avp_get_gigawords64(ctx, cl, d_octets, &v64) != 0 || v64 != 42) {
+			fprintf(stderr, "error: radcli_avp_get_gigawords64() did not "
+					"reassemble a value under 2^32\n");
 			exit(1);
 		}
-		/* Reassembly must still work with the Gigawords half absent. */
+		radcli_avp_list_free(cl);
+
+		/* A peer may omit a zero Gigawords: reassembly treats it as 0. */
+		cl = radcli_avp_list_new();
+		assert(cl != NULL);
+		if (radcli_avp_add_uint32(cl, d_octets, 42) != 0) {
+			fprintf(stderr, "error: radcli_avp_add_uint32() failed\n");
+			exit(1);
+		}
 		if (radcli_avp_get_gigawords64(ctx, cl, d_octets, &v64) != 0 || v64 != 42) {
 			fprintf(stderr, "error: radcli_avp_get_gigawords64() failed with no "
 					"Gigawords attribute present\n");
