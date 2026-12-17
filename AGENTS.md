@@ -267,6 +267,10 @@ Five jobs run on every push (`.github/workflows/tests.yaml`):
   that implements a specific protocol behavior (e.g. an RFC 2865/2866/5176/6614
   requirement) must say which spec/section it implements, so a reader can verify
   the implementation against the source document.
+- Expressions: parenthesize an operand built with a different operator than
+  the one applied to it (`REQ-GEN-STYLE-014`), and test conditions in
+  `if`/`else` rather than computing them into an assigned, returned or passed
+  value — `return x == 0;` becomes an `if` (`REQ-GEN-STYLE-016`).
 - Compile with `-Wall -Werror`; CI runs ASan and UBSan as separate jobs
 - New features must include a test; see `tests/` and `.github/workflows/tests.yaml`
 
