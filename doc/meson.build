@@ -103,14 +103,14 @@ if doxygen.found() and doxy2man.found() and perl.found()
   )
 
   # Equivalent of the old autotools "make web" target: rebuilds the Doxygen
-  # HTML (new API and legacy API, as two cross-linked trees) and stages it +
-  # doc/web/ as a gh-pages-ready commit. Does not push; run `ninja -C build
-  # web` then follow the printed push instructions.
+  # HTML (new API and legacy API, as two cross-linked trees) and assembles it
+  # with doc/web/ into <builddir>/web, the tree CI deploys to GitHub Pages on
+  # release (.github/workflows/web.yaml).
   run_target('web',
     command: [
-      find_program(meson.project_source_root() / 'meson-scripts/publish-web.sh'),
+      find_program(meson.project_source_root() / 'meson-scripts/build-web.sh'),
       meson.project_source_root(), meson.project_build_root() / 'doc',
-      doxygen.full_path(),
+      doxygen.full_path(), meson.project_build_root() / 'web',
     ],
   )
 else

@@ -93,11 +93,14 @@ https://github.com/radcli/radcli/issues
 The web site https://radcli.github.io/radcli is the primary web-site for
 radcli and is generated from the `doc/` Doxygen output and `doc/web/`.
 
-Rebuild and stage the site content with:
+The site is deployed to GitHub Pages automatically whenever a GitHub release
+is published (`.github/workflows/web.yaml`). To re-publish without a new
+release, run the "Web site" workflow manually from the Actions tab, selecting
+the release tag under "Use workflow from".
+
+To preview the site locally, run:
 ```
 ninja -C build web
 ```
-This regenerates the Doxygen HTML and stages `doc/web/` plus the HTML manual
-as a commit ready to publish to the `gh-pages` branch. It does not push;
-review the resulting commit and publish it yourself with the `git push`
-command it prints.
+This regenerates the Doxygen HTML and assembles it with `doc/web/` in
+`build/web/`.

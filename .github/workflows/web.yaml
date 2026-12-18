@@ -1,0 +1,50 @@
+name: Web site
+on:
+  release:
+    types: [published]
+  # Manual re-publish: pick the release tag under "Use workflow from".
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+    build:
+        runs-on: ubuntu-24.04
+        # Fedora packages doxy2man (needed to configure with -Ddocs=enabled)
+        # and tracks the doxygen release maintainers build the site with
+        # locally, so the published HTML matches a local `ninja web`.
+        container: fedora:44
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@v5
+            - name: Install dependencies
+              run: |
+                  dnf install -y gcc meson ninja-build gnutls-devel nettle-devel \
+                      doxygen doxy2man perl tar
+            - name: Build site
+              run: |
+                  meson setup build -Ddocs=enabled
+                  ninja -C build web
+            - name: Upload site
+              uses: actions/upload-pages-artifact@v4
+              with:
+                  path: build/web
+
+    deploy:
+        needs: build
+        runs-on: ubuntu-24.04
+        permissions:
+            pages: write
+            id-token: write
+        environment:
+            name: github-pages
+            url: ${{ steps.deployment.outputs.page_url }}
+        steps:
+            - name: Deploy to GitHub Pages
+              id: deployment
+              uses: actions/deploy-pages@v4
