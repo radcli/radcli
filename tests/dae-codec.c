@@ -35,6 +35,9 @@
  * tests/avp-codec.c and tests/pack.c do.
  */
 
+/* memmem() is a GNU extension: RHEL 9's glibc 2.34 declares it only under
+ * _GNU_SOURCE (REQ-GEN-TECH-007). */
+#define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

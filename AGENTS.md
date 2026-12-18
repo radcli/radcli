@@ -233,12 +233,13 @@ Exported symbols are controlled by `lib/radcli.map`. When adding public function
 
 ## CI
 
-Five jobs run on every push (`.github/workflows/tests.yaml`):
+These jobs run on every push (`.github/workflows/tests.yaml`):
 - **static-analyzer** — clang static analysis (`scan-build`)
 - **tests-asan** — build + `sudo meson test` with `-Db_sanitize=address`
 - **tests-ubsan** — build + `sudo meson test` with `-Db_sanitize=undefined` plus extra sanitizer flags
 - **tests** — standard build, `sudo meson test`, `ninja abi-check`/`abi-check2`, `ninja compare-exported`/`compare-exported2`, `meson dist`
 - **tests-notls** — build + `sudo meson test` with `-Dtls=disabled`
+- **tests-centos9** — build with `-Werror` + `meson test` in a CentOS Stream 9 container, the oldest supported platform (glibc 2.34, `REQ-GEN-TECH-007`)
 
 ## Coding conventions
 

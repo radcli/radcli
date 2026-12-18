@@ -452,7 +452,8 @@ maintainer directive (2026-12-18) replacing `strlcat` with `snprintf` after
 **Acceptance:** [MEM] negative, local — `grep -rn 'strcpy(\|strn\?cat(\|strlcat(\|[^n]sprintf(\|[^f]gets(' lib/ src/`
 returns no matches outside vendored subtrees and `lib/includes.h`'s
 `snprintf`/`vsnprintf` shim for libcs without them; static-analyzer CI job also flags
-the unbounded ones.
+the unbounded ones; the CentOS Stream 9 CI job (REQ-GEN-TECH-007) fails to link
+if `strlcat` is reintroduced.
 
 ### REQ-GEN-MEM-005 — RADIUS packet construction and parsing MUST use the `pkt_buf` API
 
@@ -662,9 +663,9 @@ distribution's packaged Meson, since a newer Meson installs from PyPI.
 **Source:** Maintainer directive (2026-12-18), after a bug report that
 `lib/dict2-parse.c`'s use of `strlcat()` (glibc >= 2.38) broke the build on
 Rocky Linux 9; meson.build (`funcs_to_check`); lib/util.h (`RC_NEED_STRLCPY`)
-**Acceptance:** [TECH] code-review — every libc function newly called in
-`lib/` or `src/` exists in glibc 2.34, or is probed in `meson.build`'s
-`funcs_to_check` with a fallback under `lib/`.
+**Acceptance:** [TECH] CI — the `tests-centos9` job in
+`.github/workflows/tests.yaml` builds with `-Wall -Werror` and runs
+`meson test` in a `quay.io/centos/centos:stream9` container.
 **Links:** REQ-GEN-TECH-005, REQ-GEN-MEM-004
 
 ---

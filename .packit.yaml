@@ -11,6 +11,7 @@ jobs:
       - fedora-latest
       - fedora-rawhide
       - epel10
+      - epel9
 
   # When a dist-git commit lands (PR merged), trigger a Koji build
   - job: koji_build
@@ -19,6 +20,7 @@ jobs:
       - fedora-latest
       - fedora-rawhide
       - epel10
+      - epel9
 
   # Fires on the Koji build of a dist-git commit; trigger koji_build is
   # sidetag mode and never matches without a sidetag_group
@@ -28,3 +30,4 @@ jobs:
       - fedora-latest
       - fedora-rawhide
       - epel10
+      - epel9

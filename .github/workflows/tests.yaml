@@ -135,6 +135,42 @@ jobs:
                   if-no-files-found: ignore
                   retention-days: 5
 
+    # RHEL 9's glibc 2.34 is the oldest supported libc (REQ-GEN-TECH-007);
+    # the Ubuntu jobs' newer glibc hides calls to functions it lacks, such as
+    # strlcat. Its packaged Meson is older than meson_version, hence PyPI.
+    # --privileged lets the tests create network namespaces.
+    tests-centos9:
+        runs-on: ubuntu-24.04
+        container:
+            image: quay.io/centos/centos:stream9
+            options: --privileged
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@v5
+            - name: Install dependencies
+              run: |
+                  dnf install -y dnf-plugins-core
+                  dnf config-manager --set-enabled crb
+                  dnf install -y gcc ninja-build gnutls-devel nettle-devel \
+                      freeradius freeradius-utils python3 python3-pip \
+                      iproute iputils net-tools openssl which procps-ng
+                  pip3 install meson
+            - name: Compile
+              run: |
+                  meson setup build -Dtls=enabled -Ddocs=disabled -Dc_args="-O2 -g -Wall -Wno-cpp -Werror"
+                  ninja -C build
+            - name: Test
+              run: |
+                  meson test -C build
+            - name: Upload artifacts
+              if: failure()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: test-suite log (centos9)
+                  path: build/meson-logs/testlog.txt
+                  if-no-files-found: ignore
+                  retention-days: 5
+
     # The reference dumps in devel/ are written by libabigail 3.x, whose
     # format Ubuntu 24.04's libabigail 2.4 cannot read.
     abi:
