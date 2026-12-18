@@ -224,9 +224,13 @@ location.
 
 **Requirement:** The resolved `$INCLUDE` path MUST be copied into a buffer
 sized `RC_MAX(1024, PATH_MAX)` bytes (`ifilename`, lib/dict2-parse.c `dict2_parse()`)
-using `strlcpy()`/`strlcat()`, so that include paths up to that bound
-(typically 4095+ bytes on Linux, since `PATH_MAX` is usually 4096) are
-preserved intact. This corrects a prior defect (see commit `d5b1713`, "dict:
+with a single `snprintf()` (REQ-GEN-MEM-004), so that include paths up to that
+bound (typically 4095+ bytes on Linux, since `PATH_MAX` is usually 4096) are
+preserved intact. A resolved path that does not fit MUST be rejected as a
+parse error (`rc_dict_init: include path too long`), not truncated, since a
+truncated path names a different file. The including file's name MUST NOT be
+modified while the directory prefix is taken from it: it is the caller's
+`const` string (`radcli_ctx_read_dictionary()`'s `path`). This corrects a prior defect (see commit `d5b1713`, "dict:
 fix `$INCLUDE` path truncation to 63 chars") where the include path was read
 with `sscanf("%63s", ...)` into a smaller, `AUTH_ID_LEN`(64)-derived buffer;
 current code MUST NOT reintroduce a fixed-63/64-byte bound for `$INCLUDE`
@@ -242,8 +246,10 @@ this supersedes)
 the including file's own directory prefix) loads successfully with the full
 path intact (verifiable by making the included file's basename alone
 non-existent so a truncated path would fail to open while the full path
-succeeds).
-**Links:** REQ-DICT-INIT-004, REQ-GEN-MEM-004
+succeeds). [INIT] negative, local — a relative `$INCLUDE` whose resolved
+path exceeds the bound makes the dictionary load fail rather than open a
+truncated path.
+**Links:** REQ-DICT-INIT-004, REQ-GEN-MEM-004, REQ-GEN-TECH-007
 
 ---
 

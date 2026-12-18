@@ -430,20 +430,29 @@ already uses.
 **Acceptance:** [MEM] code-review — flag functions with more than one distinct
 partial-free sequence across different return points.
 
-### REQ-GEN-MEM-004 — `strcpy`, `strcat`, `sprintf`, `gets`, and `scanf %s` MUST NOT appear in new or modified code
+### REQ-GEN-MEM-004 — `strcpy`, `strcat`, `strncat`, `strlcat`, `sprintf`, `gets`, and `scanf %s` MUST NOT appear in new or modified code
 
-**Requirement:** These unbounded string functions MUST NOT be introduced or
+**Requirement:** These string functions MUST NOT be introduced or
 reintroduced. String copying MUST use `strlcpy` (polyfilled as `rc_strlcpy` in
 `lib/util.h`, aliased to `strlcpy` where the platform provides it — reached via
-`#include "util.h"`). String concatenation MUST use `strlcat`, or build into a
-sized buffer with `snprintf` from the start. Formatted output into a fixed
-buffer MUST use `snprintf`, never `sprintf`.
+`#include "util.h"`). String concatenation MUST build the result into a sized
+buffer with a single `snprintf` call, and MUST check its return value for
+truncation (`ret < 0 || (size_t)ret >= size`) where a truncated result would
+change meaning (e.g. a file path). `strncat` is banned because its size
+argument is the space remaining rather than the buffer size, a common
+off-by-one source; `strlcat` is banned because glibc only provides it from
+2.38, below radcli's platform baseline (REQ-GEN-TECH-007). Formatted output
+into a fixed buffer MUST use `snprintf`, never `sprintf`.
 **Strength:** MUST NOT
 **Status:** DERIVED
 **Source:** contrib/ai/personas/radcli-core-dev.md ("Protocol: Memory Safety" —
-"Unsafe string and buffer functions — banned"); lib/util.h (`rc_strlcpy`)
-**Acceptance:** [MEM] negative, local — `grep -n 'strcpy(\|strcat(\|sprintf(\|[^f]gets(' lib/*.c`
-returns no matches in modified files; static-analyzer CI job also flags these.
+"Unsafe string and buffer functions — banned"); lib/util.h (`rc_strlcpy`);
+maintainer directive (2026-12-18) replacing `strlcat` with `snprintf` after
+`lib/dict2-parse.c`'s `$INCLUDE` path construction failed to link on glibc 2.34
+**Acceptance:** [MEM] negative, local — `grep -rn 'strcpy(\|strn\?cat(\|strlcat(\|[^n]sprintf(\|[^f]gets(' lib/ src/`
+returns no matches outside vendored subtrees and `lib/includes.h`'s
+`snprintf`/`vsnprintf` shim for libcs without them; static-analyzer CI job also flags
+the unbounded ones.
 
 ### REQ-GEN-MEM-005 — RADIUS packet construction and parsing MUST use the `pkt_buf` API
 
@@ -638,6 +647,25 @@ digest-length argument).
 alongside GnuTLS; this tightens its availability from MAY to MUST),
 REQ-GEN-TECH-003 (not a *new* dependency -- nettle was already an optional
 one; no new design-discussion issue required), REQ-DAE-SEC-005
+
+### REQ-GEN-TECH-007 — radcli MUST build and pass its tests on RHEL 9 / CentOS Stream 9 (glibc 2.34)
+
+**Requirement:** RHEL 9 and its rebuilds (CentOS Stream 9, Rocky Linux 9,
+AlmaLinux 9), with glibc 2.34 and GCC 11, are the oldest platform radcli
+supports. Code under `lib/` and `src/` MUST NOT call a libc function that
+glibc 2.34 lacks unless `meson.build` probes for it and radcli provides a
+fallback (as `rc_strlcpy` does for `strlcpy`, added to glibc in 2.38). The
+Meson minimum (`meson_version` in `meson.build`) is exempt: it MAY exceed the
+distribution's packaged Meson, since a newer Meson installs from PyPI.
+**Strength:** MUST
+**Status:** DERIVED
+**Source:** Maintainer directive (2026-12-18), after a bug report that
+`lib/dict2-parse.c`'s use of `strlcat()` (glibc >= 2.38) broke the build on
+Rocky Linux 9; meson.build (`funcs_to_check`); lib/util.h (`RC_NEED_STRLCPY`)
+**Acceptance:** [TECH] code-review — every libc function newly called in
+`lib/` or `src/` exists in glibc 2.34, or is probed in `meson.build`'s
+`funcs_to_check` with a fallback under `lib/`.
+**Links:** REQ-GEN-TECH-005, REQ-GEN-MEM-004
 
 ---
 

@@ -48,6 +48,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <assert.h>
+#include <limits.h>
+#include <unistd.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
 
 #include <radcli/radcli2.h>
 
@@ -132,6 +136,83 @@ char bad_ifid_dict[] =
  * for an enumerated 4-octet integer). */
 char enum_dict[] =
 "ATTRIBUTE	Test-Enum-Attr		251	enum\n";
+
+static void write_file(const char *path, const char *content)
+{
+	FILE *fp = fopen(path, "w");
+
+	assert(fp != NULL);
+	assert(fputs(content, fp) >= 0);
+	assert(fclose(fp) == 0);
+}
+
+/* REQ-DICT-INIT-004/-005: a relative $INCLUDE resolves against the including
+ * file's directory, and a resolved path that does not fit is rejected rather
+ * than truncated. The top-level path is passed from a read-only page because
+ * radcli_ctx_read_dictionary() takes it as const and must not write to it
+ * while splitting off the directory. */
+static void test_include(void)
+{
+	char dir[] = "dict-include-XXXXXX";
+	char sub[sizeof(dir) + 8];
+	char main_path[sizeof(dir) + 8];
+	char inc_path[sizeof(dir) + 16];
+	char long_path[sizeof(dir) + 16];
+	char long_line[PATH_MAX + 64];
+	long pagesize = sysconf(_SC_PAGESIZE);
+	radcli_ctx *ctx;
+	char *ro_path;
+
+	assert(mkdtemp(dir) != NULL);
+	snprintf(sub, sizeof(sub), "%s/sub", dir);
+	snprintf(main_path, sizeof(main_path), "%s/main", dir);
+	snprintf(inc_path, sizeof(inc_path), "%s/sub/inc", dir);
+	snprintf(long_path, sizeof(long_path), "%s/long", dir);
+	assert(mkdir(sub, 0700) == 0);
+	write_file(main_path, "$INCLUDE sub/inc\n");
+	write_file(inc_path, "ATTRIBUTE\tTest-Included\t250\tstring\n");
+
+	ro_path = mmap(NULL, pagesize, PROT_READ | PROT_WRITE,
+		       MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	assert(ro_path != MAP_FAILED);
+	snprintf(ro_path, pagesize, "%s", main_path);
+	assert(mprotect(ro_path, pagesize, PROT_READ) == 0);
+
+	ctx = radcli_ctx_new(RADCLI_CTX_NO_BUILTIN_DICT);
+	assert(ctx != NULL);
+	if (radcli_ctx_read_dictionary(ctx, ro_path) != 0) {
+		fprintf(stderr, "error: relative $INCLUDE sub/inc failed to load\n");
+		exit(1);
+	}
+	if (radcli_dict_lookup(ctx, "Test-Included") == NULL) {
+		fprintf(stderr, "error: attribute from relative $INCLUDE missing\n");
+		exit(1);
+	}
+	radcli_ctx_free(ctx);
+
+	/* A relative path longer than PATH_MAX on its own cannot fit once the
+	 * directory prefix is added. */
+	memcpy(long_line, "$INCLUDE ", 9);
+	memset(long_line + 9, 'a', PATH_MAX);
+	long_line[9 + PATH_MAX] = '\n';
+	long_line[10 + PATH_MAX] = '\0';
+	write_file(long_path, long_line);
+
+	ctx = radcli_ctx_new(RADCLI_CTX_NO_BUILTIN_DICT);
+	assert(ctx != NULL);
+	if (radcli_ctx_read_dictionary(ctx, long_path) == 0) {
+		fprintf(stderr, "error: overlong $INCLUDE path was accepted\n");
+		exit(1);
+	}
+	radcli_ctx_free(ctx);
+
+	munmap(ro_path, pagesize);
+	unlink(inc_path);
+	unlink(main_path);
+	unlink(long_path);
+	rmdir(sub);
+	rmdir(dir);
+}
 
 int main(int argc, char **argv)
 {
@@ -785,6 +866,8 @@ int main(int argc, char **argv)
 		}
 		radcli_ctx_free(ctx);
 	}
+
+	test_include();
 
 	printf("radcli2 dict: all tests passed\n");
 

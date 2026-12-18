@@ -147,12 +147,14 @@ Rules:
 - CI runs with `-fsanitize=address,undefined`; all new code must be clean under ASan/UBSan.
 
 **Unsafe string and buffer functions — banned.**
-- Never use `strcpy`, `strcat`, `sprintf`, `gets`, or `scanf %s` in new or
-  modified code. These have no bounds checking and are a direct source of CVEs.
+- Never use `strcpy`, `strcat`, `strncat`, `strlcat`, `sprintf`, `gets`, or
+  `scanf %s` in new or modified code. Most have no bounds checking and are a
+  direct source of CVEs; `strncat` is off-by-one prone, and `strlcat` needs
+  glibc >= 2.38, newer than RHEL 9 (REQ-GEN-TECH-007).
 - String copying: use `strlcpy` (polyfilled as `rc_strlcpy` in `lib/util.h`
   and aliased to `strlcpy` on platforms that lack it; just `#include "util.h"`).
-- String concatenation: use `strlcat`, or write into a sized buffer with
-  `snprintf` from the start.
+- String concatenation: write into a sized buffer with a single `snprintf`
+  and check its return value for truncation.
 - Formatted output into fixed buffers: `snprintf` only, never `sprintf`.
 
 **Packet construction and parsing — use the `pkt_buf` API.**
@@ -455,8 +457,8 @@ Use this when preparing or reviewing a patch:
 - [ ] `gnutls_malloc` used only where GnuTLS API takes ownership
 - [ ] Error paths use `goto cleanup` pattern; no resource leaks on failure
 - [ ] ASan/UBSan clean (CI runs with `-fsanitize=address,undefined`)
-- [ ] No `strcpy`, `strcat`, `sprintf`, or `gets` in new or modified code;
-      `strlcpy` / `snprintf` / `strlcat` used instead
+- [ ] No `strcpy`, `strcat`, `strncat`, `strlcat`, `sprintf`, or `gets` in
+      new or modified code; `strlcpy` / `snprintf` used instead
 - [ ] Packet construction/parsing uses `pkt_buf` API from `lib/util.h`;
       all return values checked (-1 means overflow, must be propagated)
 

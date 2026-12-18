@@ -703,6 +703,7 @@ static int dict2_parse(rc_handle *rh, FILE *dictfd, char const *filename)
 				(strcmp (tok, "$INCLUDE") == 0))
 		{
 			char *path_t;
+			int ret;
 
 			/* Read the $INCLUDE line. The path token is used directly
 			 * (strtok_r null-terminates it in place in buffer, which is
@@ -717,17 +718,23 @@ static int dict2_parse(rc_handle *rh, FILE *dictfd, char const *filename)
 					"dictionary %s", line_no, pfilename);
 				goto error;
 			}
-			strlcpy(ifilename, path_t, sizeof(ifilename));
-			/* Append directory if necessary */
-			if (path_t[0] != '/') {
+			/* snprintf(), not strlcat, which glibc lacks before 2.38
+			 * (REQ-GEN-MEM-004); filename is the caller's const
+			 * string, so it must not be split in place. */
+			cp = NULL;
+			if (path_t[0] != '/')
 				cp = strrchr(filename, '/');
-				if (cp != NULL) {
-					*cp = '\0';
-					strlcpy(ifilename, filename, sizeof(ifilename));
-					strlcat(ifilename, "/", sizeof(ifilename));
-					strlcat(ifilename, path_t, sizeof(ifilename));
-					*cp = '/';
-				}
+			if (cp != NULL)
+				ret = snprintf(ifilename, sizeof(ifilename), "%.*s/%s",
+					       (int)(cp - filename), filename, path_t);
+			else
+				ret = snprintf(ifilename, sizeof(ifilename), "%s", path_t);
+			if ((ret < 0) || ((size_t)ret >= sizeof(ifilename)))
+			{
+				rc_log(LOG_ERR,
+					"rc_dict_init: include path too long on line %d of "
+					"dictionary %s", line_no, pfilename);
+				goto error;
 			}
 			if (radcli2_priv_read_dictionary(rh, ifilename) < 0)
 			{

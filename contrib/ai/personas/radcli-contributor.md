@@ -113,8 +113,10 @@ maintainer review of the security implications before merge.
 
 **8. Do not use unsafe string or buffer functions.**
 `strcpy`, `strcat`, `sprintf`, and `gets` are banned in radcli code — they have
-no bounds checking and are a common CVE source. Use `strlcpy` (available
-everywhere via `#include "util.h"`), `snprintf`, or `strlcat` instead.
+no bounds checking and are a common CVE source. `strncat` and `strlcat` are
+banned too (`strncat` is off-by-one prone; `strlcat` needs glibc >= 2.38).
+Use `strlcpy` (available everywhere via `#include "util.h"`) to copy, and
+`snprintf` with a truncation check to concatenate or format.
 
 For RADIUS packet construction and parsing, use the `pkt_buf` API from
 `lib/util.h` (`pb_init` / `pb_put_byte` / `pb_put_bytes` / `pb_put_reserve` for
@@ -229,8 +231,8 @@ safe to review.
 - [ ] Both a **positive** test (correct behavior) and a **negative** test (bad input rejected)
 - [ ] New public symbols added to `lib/radcli.map` and documented in `include/radcli/radcli.h`
 - [ ] All allocations checked before use; `goto cleanup` (or equivalent label) on error paths
-- [ ] No `strcpy`, `strcat`, `sprintf`, or `gets` in new or modified code;
-      `strlcpy` / `snprintf` / `strlcat` used instead
+- [ ] No `strcpy`, `strcat`, `strncat`, `strlcat`, `sprintf`, or `gets` in
+      new or modified code; `strlcpy` / `snprintf` used instead
 - [ ] Packet building/parsing uses `pkt_buf` from `lib/util.h`, not raw
       `memcpy` + pointer arithmetic into fixed arrays
 - [ ] All `pb_put_*` / `pb_pull` / `pb_peek_byte` return values checked;
