@@ -47,6 +47,9 @@ ACCOUNTING_RESPONSE = 5
 ATTR_SERVICE_TYPE        = 6   # value 2 = Framed-User
 ATTR_FRAMED_PROTOCOL     = 7   # value 1 = PPP
 ATTR_FRAMED_IP_ADDRESS   = 8
+ATTR_NAS_IP_ADDRESS      = 4
+ATTR_NAS_IDENTIFIER      = 32
+ATTR_NAS_IPV6_ADDRESS    = 95
 ATTR_TUNNEL_PASSWORD     = 69
 ATTR_MESSAGE_AUTHENTICATOR = 80
 
@@ -185,8 +188,35 @@ def request_verification_error(data, secret):
         off += attr_len
     return 'no Message-Authenticator'
 
+def nas_attrs_summary(data):
+    """The request's NAS-IP-Address, NAS-IPv6-Address and NAS-Identifier
+    values, as 'nas-ip=... nas-ipv6=... nas-id=...' ('-' when absent,
+    comma-joined when repeated)."""
+    found = {ATTR_NAS_IP_ADDRESS: [], ATTR_NAS_IPV6_ADDRESS: [], ATTR_NAS_IDENTIFIER: []}
+    length = min(struct.unpack('!H', data[2:4])[0], len(data))
+    off = 20
+    while off + 2 <= length:
+        attr_type, attr_len = data[off], data[off + 1]
+        if attr_len < 2 or off + attr_len > length:
+            break
+        value = data[off + 2:off + attr_len]
+        if attr_type == ATTR_NAS_IP_ADDRESS and len(value) == 4:
+            found[attr_type].append(socket.inet_ntop(socket.AF_INET, value))
+        elif attr_type == ATTR_NAS_IPV6_ADDRESS and len(value) == 16:
+            found[attr_type].append(socket.inet_ntop(socket.AF_INET6, value))
+        elif attr_type == ATTR_NAS_IDENTIFIER:
+            found[attr_type].append(value.decode(errors='replace'))
+        off += attr_len
+
+    def fmt(values):
+        return ','.join(values) if values else '-'
+    return (f"nas-ip={fmt(found[ATTR_NAS_IP_ADDRESS])} "
+            f"nas-ipv6={fmt(found[ATTR_NAS_IPV6_ADDRESS])} "
+            f"nas-id={fmt(found[ATTR_NAS_IDENTIFIER])}")
+
 def handle_packet(data, secret, msg_auth_mode, attrs_mode='normal', no_reply=False,
-                  reply_code=ACCESS_ACCEPT, verify_request=False, tunnel_password=None):
+                  reply_code=ACCESS_ACCEPT, verify_request=False, tunnel_password=None,
+                  log_nas_attrs=False):
     """
     Parse an Access-Request or Accounting-Request and build the matching
     reply. Returns the response bytes, or None if the packet's code is not
@@ -206,6 +236,8 @@ def handle_packet(data, secret, msg_auth_mode, attrs_mode='normal', no_reply=Fal
 
     code_name = 'Access-Request' if code == ACCESS_REQUEST else 'Accounting-Request'
     print(f"radius-server: received {code_name} id={ident}", flush=True)
+    if log_nas_attrs:
+        print(f"radius-server: {code_name} {nas_attrs_summary(data)}", flush=True)
 
     if verify_request:
         error = request_verification_error(data, secret)
@@ -320,7 +352,7 @@ def run(port, secret, msg_auth_mode, attrs_mode='normal', no_reply=False, bind_a
         stale_truncated=False, spoof_source=False, reply_code=ACCESS_ACCEPT,
         stray_first=False, short_datagrams_first=False, other_port_first=False,
         spoof_address=False, bad_resp_auth=False, forged_first=False, verify_request=False,
-        tunnel_password=None):
+        tunnel_password=None, log_nas_attrs=False):
     family = socket.AF_INET6 if ':' in bind_addr else socket.AF_INET
     sock = socket.socket(family, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -332,7 +364,7 @@ def run(port, secret, msg_auth_mode, attrs_mode='normal', no_reply=False, bind_a
     while True:
         data, addr = sock.recvfrom(4096)
         response = handle_packet(data, secret, msg_auth_mode, attrs_mode, no_reply, reply_code,
-                                 verify_request, tunnel_password)
+                                 verify_request, tunnel_password, log_nas_attrs)
         if response is None:
             continue
         if bad_resp_auth:
@@ -512,6 +544,9 @@ def main():
     parser.add_argument('--reply-tunnel-password', dest='tunnel_password', default=None,
                         help='Add this value to every Access-Accept as a salt-encrypted '
                              'Tunnel-Password (RFC 2868 SS3.5). UDP transport only.')
+    parser.add_argument('--log-nas-attrs', action='store_true',
+                        help='Log each request\'s NAS-IP-Address, NAS-IPv6-Address and '
+                             'NAS-Identifier values. UDP transport only.')
     args = parser.parse_args()
 
     if args.transport == 'tls':
@@ -521,11 +556,13 @@ def main():
                 args.stray_first or args.short_datagrams_first or
                 args.other_port_first or args.spoof_address or
                 args.bad_resp_auth or args.forged_first or args.verify_request or
-                args.tunnel_password is not None or args.reply_code != ACCESS_ACCEPT):
+                args.tunnel_password is not None or args.reply_code != ACCESS_ACCEPT or
+                args.log_nas_attrs):
             parser.error('--no-reply/--stale-truncated/--spoof-source/--stray-first/'
                          '--short-datagrams-first/--other-port-first/--spoof-address/'
                          '--bad-resp-auth/--forged-first/--verify-request/'
-                         '--reply-tunnel-password/--reply-code are only supported with '
+                         '--reply-tunnel-password/--reply-code/--log-nas-attrs are only '
+                         'supported with '
                          '--transport udp')
         run_tls(args.port, args.secret, args.msg_auth, args.tls_cert, args.tls_key, args.attrs)
     else:
@@ -535,7 +572,7 @@ def main():
             args.stale_truncated, args.spoof_source, args.reply_code, args.stray_first,
             args.short_datagrams_first, args.other_port_first, args.spoof_address,
             args.bad_resp_auth, args.forged_first, args.verify_request,
-            args.tunnel_password)
+            args.tunnel_password, args.log_nas_attrs)
 
 if __name__ == '__main__':
     main()

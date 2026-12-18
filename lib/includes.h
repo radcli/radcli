@@ -352,6 +352,10 @@ int rc_check_reply(AUTH_HDR *auth, int bufferlen, char const *secret,
 
 int add_msg_auth_attr(rc_handle *rh, char *secret, AUTH_HDR *auth, int total_length);
 
+radcli_avp_list *radcli2_priv_request_attrs(rc_handle *rh, const char *func,
+					    const radcli_avp_list *send,
+					    const radcli_attr_def *skip);
+
 int radcli_encode_request(rc_handle *rh, uint8_t code, const radcli_avp_list *send,
 			  char secret[MAX_SECRET_LENGTH + 1],
 			  uint8_t send_buffer[RC_BUFFER_LEN], uint8_t id,

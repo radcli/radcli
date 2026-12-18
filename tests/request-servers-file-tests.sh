@@ -71,6 +71,7 @@ acctserver      127.0.0.1:${PORT}
 servers         ./$SERVERS
 radius_timeout  1
 radius_retries  1
+nas-identifier  test-nas
 EOF
 
 # radcli_aaa() fails over to the second entry; the servers file matches by
@@ -81,6 +82,7 @@ acctserver      127.0.0.1:${SILENT_PORT},127.0.0.1:${PORT}
 servers         ./$SERVERS
 radius_timeout  1
 radius_retries  1
+nas-identifier  test-nas
 EOF
 
 MODES="blocking sendonly aaa"

@@ -1,4 +1,7 @@
 * Version 2.0.4 (unreleased)
+- radcli_request_new() and radcli_aaa() now add the configured nas-ip
+  (as NAS-IP-Address or NAS-IPv6-Address) and nas-identifier (as
+  NAS-Identifier) when the application supplies none of these attributes
 - Hardened the radcli2 encoder: User-Password is now always hidden as
   RFC 2865 section 5.2 requires, even when a dictionary loaded with
   RADCLI_CTX_NO_BUILTIN_DICT defines it without encrypt=User-Password

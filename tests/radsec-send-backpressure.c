@@ -93,6 +93,7 @@ int main(int argc, char **argv)
 	    radcli_ctx_set_opt_int(ctx, RADCLI_OPT_RADIUS_RETRIES, 5) != 0 ||
 	    radcli_ctx_set_opt_str(ctx, RADCLI_OPT_DAE_ACCEPT, "yes") != 0 ||
 	    radcli_ctx_set_opt_int(ctx, RADCLI_OPT_DAE_MAX_CLOCK_SKEW, 60) != 0 ||
+	    radcli_ctx_set_opt_str(ctx, RADCLI_OPT_NAS_IDENTIFIER, "test-nas") != 0 ||
 	    radcli_ctx_apply(ctx) != 0) {
 		fprintf(stderr, "radsec-send-backpressure: context setup failed\n");
 		return 1;

@@ -57,6 +57,11 @@
  * dae-accept itself before calling radcli_ctx_apply() (the one exception
  * never calls radcli_ctx_apply() at all), so only radius_timeout/retries
  * need a value here. */
+/* The request below needs a NAS identity (REQ-NET2-SEND-021), which a
+ * context without the built-in dictionary cannot name otherwise. */
+static char nas_dict[] =
+"ATTRIBUTE	NAS-Identifier		32	string\n";
+
 static radcli_ctx *new_ctx(void)
 {
 	radcli_ctx *ctx = radcli_ctx_new(RADCLI_CTX_NO_BUILTIN_DICT);
@@ -387,6 +392,8 @@ int main(int argc, char **argv)
 		assert(radcli_ctx_set_opt_str(ctx, RADCLI_OPT_DAE_SERVER, "192.0.2.9") == 0);
 		assert(radcli_ctx_set_opt_str(ctx, RADCLI_OPT_DAE_SECRET, "testing123") == 0);
 		assert(radcli_ctx_set_opt_str(ctx, RADCLI_OPT_DAE_LISTEN, "127.0.0.1:0") == 0);
+		assert(radcli_ctx_read_dictionary_from_buffer(ctx, nas_dict, sizeof(nas_dict)) == 0);
+		assert(radcli_ctx_set_opt_str(ctx, RADCLI_OPT_NAS_IDENTIFIER, "test-nas") == 0);
 		assert(radcli_ctx_apply(ctx) == 0);
 		dae = radcli_dae_new(ctx, 0);
 		assert(dae != NULL);

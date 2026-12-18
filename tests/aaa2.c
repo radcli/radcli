@@ -77,7 +77,8 @@ static double test_mtime(void)
 
 static char test_dict[] =
 "ATTRIBUTE	User-Name		1	string\n"
-"ATTRIBUTE	Acct-Delay-Time		41	integer\n";
+"ATTRIBUTE	Acct-Delay-Time		41	integer\n"
+"ATTRIBUTE	NAS-Identifier		32	string\n";
 
 int main(void)
 {
@@ -128,6 +129,22 @@ int main(void)
 	assert(radcli_ctx_set_opt_str(ctx, RADCLI_OPT_AUTHSERVER, "192.0.2.1:1812:testing123") == 0);
 	assert(radcli_ctx_apply(ctx) == 0);
 
+	/* --- no NAS identity configured or supplied: RADCLI_ERROR before
+	 * any server is tried (REQ-NET2-SEND-021) --- */
+	start = test_mtime();
+	if (radcli_aaa(ctx, RADCLI_CODE_ACCESS_REQUEST, send_list, NULL, NULL) != RADCLI_ERROR) {
+		fprintf(stderr, "error: radcli_aaa() without a NAS identity did not "
+				"return RADCLI_ERROR\n");
+		exit(1);
+	}
+	elapsed = test_mtime() - start;
+	if (elapsed > 0.5) {
+		fprintf(stderr, "error: radcli_aaa() without a NAS identity took "
+				"%.2fs -- a server was tried\n", elapsed);
+		exit(1);
+	}
+	assert(radcli_ctx_set_opt_str(ctx, RADCLI_OPT_NAS_IDENTIFIER, "test-nas") == 0);
+
 	start = test_mtime();
 	if (radcli_aaa(ctx, RADCLI_CODE_ACCESS_REQUEST, send_list, &out_code, &out_attrs) != RADCLI_TIMEOUT) {
 		fprintf(stderr, "error: radcli_aaa() against a single unreachable "
@@ -156,7 +173,8 @@ int main(void)
 			"authserver 192.0.2.1:1812:testing123\n"
 			"authserver 198.51.100.1:1812:testing123\n"
 			"radius_timeout 1\n"
-			"radius_retries 1\n";
+			"radius_retries 1\n"
+			"nas-identifier test-nas\n";
 		char *conf_path = write_conf(conf);
 		radcli_ctx *ctx2;
 		const radcli_attr_def *d_user2;
@@ -215,7 +233,8 @@ int main(void)
 		static const char conf[] =
 			"authserver 192.0.2.1:1812:testing123\n"
 			"radius_timeout 1\n"
-			"radius_retries 0\n";
+			"radius_retries 0\n"
+			"nas-identifier test-nas\n";
 		char *conf_path = write_conf(conf);
 		radcli_ctx *ctx4;
 		const radcli_attr_def *d_user4;
@@ -287,6 +306,7 @@ int main(void)
 		 * context that, as here, only ever sends Accounting-Requests. */
 		assert(radcli_ctx_set_opt_str(ctx3, RADCLI_OPT_AUTHSERVER, "192.0.2.1:1812:testing123") == 0);
 		assert(radcli_ctx_set_opt_str(ctx3, RADCLI_OPT_ACCTSERVER, "192.0.2.1:1813:testing123") == 0);
+		assert(radcli_ctx_set_opt_str(ctx3, RADCLI_OPT_NAS_IDENTIFIER, "test-nas") == 0);
 		assert(radcli_ctx_apply(ctx3) == 0);
 
 		send_list3 = radcli_avp_list_new();

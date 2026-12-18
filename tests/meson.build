@@ -14,7 +14,7 @@ shell_tests = [
   'dae-tests.sh', 'dae-freeradius-tests.sh', 'attr-ids-tests.sh',
   'example-config-tests.sh', 'avp2-api-symmetry-tests.sh', 'tcp-session-tests.sh',
   'session-timeout-tests.sh', 'nonblock-backpressure-tests.sh',
-  'request-servers-file-tests.sh',
+  'request-servers-file-tests.sh', 'request-nas-attrs-tests.sh',
 ]
 
 # Client for tests/tcp-session-tests.sh and tests/radsec-framing-tests.sh
@@ -34,6 +34,10 @@ nonblock_backpressure = executable('nonblock-backpressure', 'nonblock-backpressu
   dependencies: link_libs, install: false)
 # Client for tests/request-servers-file-tests.sh (peer: tests/radius-server.py).
 request_servers_file = executable('request-servers-file', 'request-servers-file.c',
+  include_directories: tests_incdirs, link_with: [libradcli_shared, libradcli2_shared],
+  dependencies: link_libs, install: false)
+# Client for tests/request-nas-attrs-tests.sh (peer: tests/radius-server.py).
+request_nas_attrs = executable('request-nas-attrs', 'request-nas-attrs.c',
   include_directories: tests_incdirs, link_with: [libradcli_shared, libradcli2_shared],
   dependencies: link_libs, install: false)
 

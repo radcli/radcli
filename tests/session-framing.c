@@ -162,7 +162,8 @@ int main(int argc, char **argv)
 	    radcli_ctx_set_opt_int(ctx, RADCLI_OPT_RADIUS_TIMEOUT, badlen ? 2 : 5) != 0 ||
 	    radcli_ctx_set_opt_int(ctx, RADCLI_OPT_RADIUS_RETRIES, 0) != 0)
 		die("option setup failed");
-	if (radcli_ctx_apply(ctx) != 0)
+	if (radcli_ctx_set_opt_str(ctx, RADCLI_OPT_NAS_IDENTIFIER, "test-nas") != 0 ||
+	    radcli_ctx_apply(ctx) != 0)
 		die("radcli_ctx_apply");
 
 	if (strcmp(mode, "sendonly") == 0) {
