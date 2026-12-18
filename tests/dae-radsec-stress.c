@@ -225,7 +225,8 @@ int main(int argc, char **argv)
 		fprintf(stderr, "dae-radsec-stress: option setup failed\n");
 		return 1;
 	}
-	if (radcli_ctx_apply(ctx) != 0) {
+	if (radcli_ctx_set_opt_str(ctx, RADCLI_OPT_NAS_IDENTIFIER, "test-nas") != 0 ||
+	    radcli_ctx_apply(ctx) != 0) {
 		fprintf(stderr, "dae-radsec-stress: radcli_ctx_apply() failed\n");
 		return 1;
 	}

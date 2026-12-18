@@ -115,6 +115,7 @@ int main(void)
 	snprintf(server, sizeof(server), "127.0.0.1:%u:testing123", ntohs(sa.sin_port));
 	assert(radcli_ctx_set_opt_str(ctx, RADCLI_OPT_AUTHSERVER, server) == 0);
 	assert(radcli_ctx_set_opt_str(ctx, RADCLI_OPT_ACCTSERVER, server) == 0);
+	assert(radcli_ctx_set_opt_str(ctx, RADCLI_OPT_NAS_IDENTIFIER, "test-nas") == 0);
 	assert(radcli_ctx_apply(ctx) == 0);
 
 	/* --- invalid arguments are rejected --- */

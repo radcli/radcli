@@ -131,6 +131,7 @@ static int run_case(const char *serv_type, const char *dae_accept, int with_req,
 			assert(radcli_ctx_set_opt_str(ctx, RADCLI_OPT_DAE_LISTEN, "127.0.0.1:0") == 0);
 		}
 	}
+	assert(radcli_ctx_set_opt_str(ctx, RADCLI_OPT_NAS_IDENTIFIER, "test-nas") == 0);
 	assert(radcli_ctx_apply(ctx) == 0);
 
 	if (dae_accept != NULL) {

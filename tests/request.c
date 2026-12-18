@@ -75,7 +75,8 @@ static char *write_conf(const char *content)
 }
 
 static char test_dict[] =
-"ATTRIBUTE	User-Name		1	string\n";
+"ATTRIBUTE	User-Name		1	string\n"
+"ATTRIBUTE	NAS-Identifier		32	string\n";
 
 int main(int argc, char **argv)
 {
@@ -129,6 +130,16 @@ int main(int argc, char **argv)
 	assert(radcli_ctx_set_opt_str(ctx, RADCLI_OPT_AUTHSERVER, "192.0.2.1:1812:testing123") == 0);
 	assert(radcli_ctx_set_opt_str(ctx, RADCLI_OPT_ACCTSERVER, "192.0.2.1:1813:testing123") == 0);
 	assert(radcli_ctx_apply(ctx) == 0);
+
+	/* --- no NAS identity configured or supplied: NULL (REQ-NET2-SEND-021) --- */
+
+	r = radcli_request_new(ctx, RADCLI_CODE_ACCESS_REQUEST, send_list);
+	if (r != NULL) {
+		fprintf(stderr, "error: radcli_request_new() succeeded with no "
+				"NAS-IP-Address, NAS-IPv6-Address or NAS-Identifier\n");
+		exit(1);
+	}
+	assert(radcli_ctx_set_opt_str(ctx, RADCLI_OPT_NAS_IDENTIFIER, "test-nas") == 0);
 
 	r = radcli_request_new(ctx, RADCLI_CODE_ACCESS_REQUEST, send_list);
 	if (r == NULL) {
@@ -383,7 +394,8 @@ int main(int argc, char **argv)
 			"authserver 192.0.2.1:1812:testing123\n"
 			"authserver 198.51.100.1:1812:testing123\n"
 			"radius_timeout 1\n"
-			"radius_retries 1\n";
+			"radius_retries 1\n"
+			"nas-identifier test-nas\n";
 		char *conf_path = write_conf(conf);
 		radcli_ctx *ctx2;
 		const radcli_attr_def *d_user2;
@@ -465,6 +477,7 @@ int main(int argc, char **argv)
 		assert(radcli_ctx_set_opt_str(ctx3, RADCLI_OPT_AUTHSERVER, "127.0.0.1:1") == 0);
 		assert(radcli_ctx_set_opt_int(ctx3, RADCLI_OPT_RADIUS_TIMEOUT, 1) == 0);
 		assert(radcli_ctx_set_opt_int(ctx3, RADCLI_OPT_RADIUS_RETRIES, 0) == 0);
+		assert(radcli_ctx_set_opt_str(ctx3, RADCLI_OPT_NAS_IDENTIFIER, "test-nas") == 0);
 		assert(radcli_ctx_set_tls_psk(ctx3, "id", 2, psk, sizeof(psk)) == 0);
 		assert(radcli_ctx_apply(ctx3) == 0);
 

@@ -73,6 +73,106 @@ struct radcli_request_st {
 	struct radcli_async_send_st async;
 };
 
+/*- Tell whether list carries a NAS-IP-Address, NAS-IPv6-Address or NAS-Identifier.
+ *
+ * @param rh a handle to parsed configuration.
+ * @param list the attributes to search.
+ * @return 1 if any is present, 0 otherwise.
+ -*/
+static int has_nas_identity(rc_handle *rh, const radcli_avp_list *list)
+{
+	if (radcli_avp_get_by_num(list, rh, PW_NAS_IP_ADDRESS, 0, 0) != NULL)
+		return 1;
+	if (radcli_avp_get_by_num(list, rh, PW_NAS_IPV6_ADDRESS, 0, 0) != NULL)
+		return 1;
+	if (radcli_avp_get_by_num(list, rh, PW_NAS_IDENTIFIER, 0, 0) != NULL)
+		return 1;
+	return 0;
+}
+
+/*- Append the configured nas-ip, as NAS-IPv6-Address for an IPv6 address (RFC 3162 SS2.1).
+ *
+ * @param rh a handle whose nas-ip is set.
+ * @param list the attributes to append to.
+ * @return 0 on success, -1 on failure.
+ -*/
+static int add_nas_ip(rc_handle *rh, radcli_avp_list *list)
+{
+	if (rh->nas_addr.ss_family == AF_INET)
+		return radcli_avp_add_ip4_by_num(list, rh, PW_NAS_IP_ADDRESS, 0,
+						 ((struct sockaddr_in *)&rh->nas_addr)->sin_addr);
+	return radcli_avp_add_ip6_by_num(list, rh, PW_NAS_IPV6_ADDRESS, 0,
+					 &((struct sockaddr_in6 *)&rh->nas_addr)->sin6_addr, 0);
+}
+
+/*- Copy send for one request, adding the configured NAS identity if it has none (REQ-NET2-SEND-021).
+ *
+ * Any NAS attribute the caller supplied replaces the whole configured
+ * identity. A request left with no NAS-IP-Address, NAS-IPv6-Address or
+ * NAS-Identifier is refused, as RFC 2865 SS4.1, RFC 2866 SS4.1 and
+ * RFC 3162 SS2.1 require one of them.
+ *
+ * @param rh a handle to parsed configuration.
+ * @param func the public function name to log errors under.
+ * @param send the caller's attributes; not modified.
+ * @param skip an attribute not to copy, or NULL.
+ * @return a new list, or NULL on allocation failure or with no NAS identity.
+ -*/
+radcli_avp_list *radcli2_priv_request_attrs(rc_handle *rh, const char *func,
+					    const radcli_avp_list *send,
+					    const radcli_attr_def *skip)
+{
+	radcli_avp_list *out;
+	radcli_avp_iter it;
+	const radcli_avp *a;
+	const char *nas_id;
+
+	out = radcli_avp_list_new();
+	if (out == NULL)
+		return NULL;
+
+	it = radcli_avp_list_iter(send);
+	while ((a = radcli_avp_iter_next(&it)) != NULL) {
+		const void *data;
+		size_t len;
+
+		if (skip != NULL && radcli_avp_def(a) == skip)
+			continue;
+
+		if (radcli_avp_get_bytes(a, &data, &len) != 0 ||
+		    radcli_avp_add_bytes(out, radcli_avp_def(a), data, len) != 0)
+			goto fail;
+	}
+
+	if (has_nas_identity(rh, out))
+		return out;
+
+	if (rh->nas_addr_set && add_nas_ip(rh, out) != 0) {
+		rc_log(LOG_ERR, "%s: cannot add the configured nas-ip", func);
+		goto fail;
+	}
+
+	nas_id = rc_conf_str_id(rh, OPT_NAS_IDENTIFIER);
+	if (nas_id != NULL &&
+	    radcli_avp_add_str_by_num(out, rh, PW_NAS_IDENTIFIER, 0, nas_id) != 0) {
+		rc_log(LOG_ERR, "%s: cannot add the configured nas-identifier", func);
+		goto fail;
+	}
+
+	if (!has_nas_identity(rh, out)) {
+		rc_log(LOG_ERR, "%s: the request has no NAS-IP-Address, NAS-IPv6-Address "
+		       "or NAS-Identifier (RFC 2865 SS4.1, RFC 2866 SS4.1); configure "
+		       "nas-ip or nas-identifier, or add one to the request", func);
+		goto fail;
+	}
+
+	return out;
+
+ fail:
+	radcli_avp_list_free(out);
+	return NULL;
+}
+
 /** @brief Create a request to send.
  *
  * Reads the destination server, its shared secret, and the timeout/retry
@@ -87,12 +187,21 @@ struct radcli_request_st {
  * configured, so a caller migrating one entry point at a time from the
  * legacy API isn't broken by the leftover entries.
  *
+ * When send has no NAS-IP-Address, NAS-IPv6-Address or NAS-Identifier, the
+ * request carries the configured "nas-ip" (as NAS-IP-Address or
+ * NAS-IPv6-Address) and "nas-identifier" (as NAS-Identifier); when send has
+ * any of them, nothing configured is added. Since RFC 2865 and RFC 2866
+ * require one of these attributes in every Access-Request and
+ * Accounting-Request, the request is refused when neither the
+ * configuration nor send provides any.
+ *
  * @param ctx a context with configuration loaded.
  * @param code RADCLI_CODE_ACCESS_REQUEST or RADCLI_CODE_ACCOUNTING_REQUEST.
  * @param send the attributes to send; copied in -- send may be freed or
  *  reused by the caller immediately after this call returns.
  * @return the new request, or NULL on allocation failure, an invalid code,
- *  or if ctx has no server configured for that code's type.
+ *  if ctx has no server configured for that code's type, or if the request
+ *  would carry no NAS-IP-Address, NAS-IPv6-Address or NAS-Identifier.
  */
 radcli_request *radcli_request_new(radcli_ctx *ctx, radcli_code code, const radcli_avp_list *send)
 {
@@ -103,8 +212,6 @@ radcli_request *radcli_request_new(radcli_ctx *ctx, radcli_code code, const radc
 	rc_option_id optid;
 	rc_type type;
 	radcli_avp_list *send_copy;
-	radcli_avp_iter it;
-	const radcli_avp *a;
 
 	if (rh == NULL)
 		return NULL;
@@ -151,20 +258,9 @@ radcli_request *radcli_request_new(radcli_ctx *ctx, radcli_code code, const radc
 	 * by the caller immediately after this call returns; only aliasing
 	 * the caller's pointer here would make that a use-after-free the
 	 * first time radcli_request_perform() later reads it. */
-	send_copy = radcli_avp_list_new();
+	send_copy = radcli2_priv_request_attrs(rh, "radcli_request_new", send, NULL);
 	if (send_copy == NULL)
 		return NULL;
-	it = radcli_avp_list_iter(send);
-	while ((a = radcli_avp_iter_next(&it)) != NULL) {
-		const void *data;
-		size_t len;
-
-		if (radcli_avp_get_bytes(a, &data, &len) != 0 ||
-		    radcli_avp_add_bytes(send_copy, radcli_avp_def(a), data, len) != 0) {
-			radcli_avp_list_free(send_copy);
-			return NULL;
-		}
-	}
 
 	r = calloc(1, sizeof(*r));
 	if (r == NULL) {

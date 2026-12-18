@@ -36,6 +36,8 @@
  * no NAS-Port autofill: that value is known to the caller before the call,
  * same as any other attribute, so it belongs in send via
  * radcli_avp_add_uint32_by_num() rather than as a special-cased parameter.
+ * The configured NAS identity is added exactly as radcli_request_new() adds
+ * it (REQ-NET2-SEND-021).
  *
  * Deliberately does not go through radcli_request_new()/_perform(): those
  * are pinned to the single-server-per-request rule (REQ-NET2-INIT-003)
@@ -61,6 +63,7 @@
  * the freshly computed one is the only one that reaches the wire. */
 /*- Build the per-attempt attribute list for one radcli_aaa() server attempt.
  *
+ * @param rh a handle to parsed configuration.
  * @param send the caller-supplied attributes to copy into the attempt.
  * @param code the request code; Acct-Delay-Time is only added for
  * RADCLI_CODE_ACCOUNTING_REQUEST.
@@ -68,34 +71,18 @@
  * dictionary doesn't define it.
  * @param start_ms the elapsed-time origin, in rc_getmtime_ms() milliseconds,
  * used to compute Acct-Delay-Time.
- * @return a newly allocated radcli_avp_list, or NULL on allocation failure.
+ * @return a newly allocated radcli_avp_list, or NULL on allocation failure
+ * or when the request would carry no NAS identity (REQ-NET2-SEND-021).
  -*/
-static radcli_avp_list *build_attempt(const radcli_avp_list *send,
+static radcli_avp_list *build_attempt(rc_handle *rh, const radcli_avp_list *send,
 				      radcli_code code,
 				      const radcli_attr_def *d_adt, int64_t start_ms)
 {
 	radcli_avp_list *attempt;
-	radcli_avp_iter it;
-	const radcli_avp *a;
 
-	attempt = radcli_avp_list_new();
+	attempt = radcli2_priv_request_attrs(rh, "radcli_aaa", send, d_adt);
 	if (attempt == NULL)
 		return NULL;
-
-	it = radcli_avp_list_iter(send);
-	while ((a = radcli_avp_iter_next(&it)) != NULL) {
-		const void *data;
-		size_t len;
-
-		if (radcli_avp_def(a) == d_adt)
-			continue;
-
-		if (radcli_avp_get_bytes(a, &data, &len) != 0 ||
-		    radcli_avp_add_bytes(attempt, radcli_avp_def(a), data, len) != 0) {
-			radcli_avp_list_free(attempt);
-			return NULL;
-		}
-	}
 
 	if (code == RADCLI_CODE_ACCOUNTING_REQUEST && d_adt != NULL) {
 		uint32_t dtime = (uint32_t)((rc_getmtime_ms() - start_ms) / 1000);
@@ -130,9 +117,11 @@ static radcli_avp_list *build_attempt(const radcli_avp_list *send,
  *
  * Unlike the legacy rc_aaa(), this has no NAS-Port autofill parameters:
  * NAS-Port is a value the caller already knows before calling, exactly like
- * any other attribute (NAS-IP-Address, Called-Station-Id, ...), so it
- * belongs in send via radcli_avp_add_uint32_by_num(), not as a special-cased
- * parameter here. Acct-Delay-Time remains the one attribute radcli_aaa()
+ * any other attribute (Called-Station-Id, ...), so it belongs in send via
+ * radcli_avp_add_uint32_by_num(), not as a special-cased parameter here.
+ * The configured "nas-ip" and "nas-identifier" are added, and a request
+ * without any NAS identity refused, exactly as by radcli_request_new().
+ * Acct-Delay-Time remains the one attribute radcli_aaa()
  * computes itself, since only it can see the fail-over timing: if code is
  * #RADCLI_CODE_ACCOUNTING_REQUEST, an Acct-Delay-Time attribute is always
  * added (replacing any in send), measuring elapsed time from the first
@@ -155,8 +144,9 @@ static radcli_avp_list *build_attempt(const radcli_avp_list *send,
  *  (check out_code for Access-Accept/Access-Reject/Access-Challenge),
  *  RADCLI_TIMEOUT if no server produced one and the last server tried timed
  *  out, RADCLI_ERROR on failure (NULL ctx/send, an invalid code, no server
- *  configured for that code's type, an allocation/encoding failure, or the
- *  last server tried being on an unreachable network).
+ *  configured for that code's type, a request with no NAS-IP-Address,
+ *  NAS-IPv6-Address or NAS-Identifier, an allocation/encoding failure, or
+ *  the last server tried being on an unreachable network).
  */
 int radcli_aaa(radcli_ctx *ctx, radcli_code code, const radcli_avp_list *send,
 	       radcli_code *out_code, radcli_avp_list **out_attrs)
@@ -234,7 +224,7 @@ int radcli_aaa(radcli_ctx *ctx, radcli_code code, const radcli_avp_list *send,
 		radcli_avp_list *decoded = NULL;
 		int decode_ret = 0;
 
-		attempt = build_attempt(send, code, d_adt, start_ms);
+		attempt = build_attempt(rh, send, code, d_adt, start_ms);
 		if (attempt == NULL)
 			return RADCLI_ERROR;
 

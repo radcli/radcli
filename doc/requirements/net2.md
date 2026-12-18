@@ -961,6 +961,54 @@ unverified; with a `servers` file that has no entries, every mode returns
 **Links:** REQ-CONFIG-CFG-018, REQ-CONFIG2-SECRET-005, REQ-NET2-SEND-015,
 REQ-NET2-AAA-008
 
+### REQ-NET2-SEND-021 — a request carries the configured NAS identity unless the caller supplied its own, and is refused without any
+
+**Requirement:** `radcli_request_new()` and `radcli_aaa()` MUST build the
+attributes they send from the caller's `send` list as follows:
+- If `send` carries none of NAS-IP-Address, NAS-IPv6-Address or
+  NAS-Identifier, the configured `nas-ip` MUST be added, as NAS-IP-Address
+  for an IPv4 address or NAS-IPv6-Address for an IPv6 one, and the
+  configured `nas-identifier` MUST be added as NAS-Identifier, each only if
+  configured.
+- If `send` carries any of them, no configured value MUST be added, and the
+  caller's attributes MUST be sent unchanged: the application's NAS
+  identity always overrides the configuration as a whole.
+- If the resulting attributes carry none of NAS-IP-Address,
+  NAS-IPv6-Address or NAS-Identifier, the request MUST be refused before
+  anything is sent, with a `LOG_ERR` message: `radcli_request_new()`
+  returns `NULL`, and `radcli_aaa()` returns `RADCLI_ERROR` without trying
+  any server. RFC 2865 §4.1 (Access-Request), RFC 2866 §4.1
+  (Accounting-Request) and RFC 3162 §2.1 (NAS-IPv6-Address) require one of
+  them in every request these functions send.
+
+Unlike the legacy `rc_send_server_ctx()` (`lib/legacy/send.c`), radcli
+never substitutes its own source address when nothing is configured or
+supplied: the address a NAS sends from is often not the one its server
+knows it by (NAT, containers, a proxy), so only the application or its
+configuration can name it.
+**Strength:** MUST
+**Status:** DERIVED — adds the `nas-ip`/`nas-identifier` request handling
+the legacy API always had, with the caller's attributes taking precedence
+instead of being replaced, and refuses requests that RFC 2865/2866 forbid.
+**Source:** lib/request.c (`radcli2_priv_request_attrs()`, called by
+`radcli_request_new()`), lib/aaa2.c (`radcli_aaa()`)
+**Acceptance:** [SEND] positive, local — `tests/request-nas-attrs-tests.sh`,
+against `tests/radius-server.py --log-nas-attrs`, for an Access-Request and
+an Accounting-Request through blocking `radcli_request_perform()`,
+`RADCLI_REQUEST_SENDONLY` and `radcli_aaa()`: a configured IPv4 `nas-ip`
+reaches the peer as NAS-IP-Address, an IPv6 one as NAS-IPv6-Address, and a
+configured `nas-identifier` as NAS-Identifier, and both together when both
+are configured; with both configured, a caller-supplied NAS-IP-Address or
+NAS-Identifier alone reaches the peer, with no configured value added, and
+a caller-supplied NAS-IPv6-Address suppresses a configured IPv4 `nas-ip`.
+[SEND] negative, local — with neither option configured and no NAS
+attribute supplied, every mode returns `RADCLI_ERROR` (`radcli_request_new()`
+returns `NULL`) and the peer receives nothing; with no option configured, a
+caller-supplied NAS-Identifier alone is enough and is sent unchanged.
+Confirmed failing against the code before this requirement existed.
+**Links:** REQ-CONFIG-CFG-013, REQ-DAE-SEC-018, REQ-NET2-INIT-001,
+REQ-NET2-AAA-001
+
 ---
 
 ## RECV — reply handling and accessors
@@ -1122,7 +1170,8 @@ uses only the first configured server (`REQ-NET2-INIT-003`), it tries every
 configured `"authserver"`/`"acctserver"` entry in order, and autofills
 Acct-Delay-Time the way `rc_fill_acct_pairs()` does (unlike the legacy
 `rc_aaa()`, it has no NAS-Port autofill -- callers add that attribute to
-`send` themselves, like any other). It calls
+`send` themselves, like any other; the NAS identity attributes are
+handled exactly as for `radcli_request_new()`, `REQ-NET2-SEND-021`). It calls
 `radcli_do_exchange()` — the packet-build/transport-exchange primitive
 `radcli_request_perform()` is itself built from,
 factored out of `lib/request.c` for this purpose — directly, once per server

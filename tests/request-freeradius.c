@@ -140,6 +140,8 @@ int main(int argc, char **argv)
 	snprintf(acctserver, sizeof(acctserver), "%s:1813:testing123", server_ip);
 	if (radcli_ctx_set_opt_str(ctx, RADCLI_OPT_ACCTSERVER, acctserver) != 0)
 		die("radcli_ctx_set_opt_str(acctserver)");
+	if (radcli_ctx_set_opt_str(ctx, RADCLI_OPT_NAS_IDENTIFIER, "test-nas") != 0)
+		die("radcli_ctx_set_opt_str(nas-identifier)");
 
 	if (radcli_ctx_apply(ctx) != 0)
 		die("radcli_ctx_apply");

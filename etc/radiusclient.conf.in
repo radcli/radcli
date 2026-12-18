@@ -1,12 +1,15 @@
 # RADIUS settings
 
-# The name to be used to identify this NAS (server). If set it will
-# be used in NAS-Identifier field and will override any such setting
-# by the application.
+# The NAS identity sent in every request. With the radcli.h API a value set
+# here replaces the application's NAS-Identifier/NAS-IP-Address. With the
+# radcli2.h API it is used only when the application supplies none of
+# NAS-Identifier, NAS-IP-Address or NAS-IPv6-Address, and a request with
+# none of them from either source is refused (RFC 2865 section 4.1).
 #
+# The name to be used to identify this NAS (server), as NAS-Identifier.
 #nas-identifier	my-server-name
 
-# Override the IP (or IPv6) address of the NAS.
+# The IP (or IPv6) address of the NAS, as NAS-IP-Address (NAS-IPv6-Address).
 #nas-ip 	10.100.5.3
 #nas-ip 	::1
 
