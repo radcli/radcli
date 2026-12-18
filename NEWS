@@ -1,17 +1,13 @@
 * Version 2.0.4 (unreleased)
 - Hardened the radcli2 encoder: User-Password is now always hidden as
   RFC 2865 section 5.2 requires, even when a dictionary loaded with
-  RADCLI_CTX_NO_BUILTIN_DICT defines it without encrypt=User-Password;
-  previously it was sent in the clear.
+  RADCLI_CTX_NO_BUILTIN_DICT defines it without encrypt=User-Password
 - radcli_avp_add_gigawords64() now always adds the Gigawords attribute,
-  as zero when the counter fits in 32 bits; previously it was omitted.
-  Callers that added a zero Gigawords themselves should stop doing so.
-- A dictionary loaded on top of the built-in one may now redeclare a
-  standard attribute with the type older dictionaries used for it: string
-  for text, ifid or ipv6addr, and integer for date or ipv4addr. The
-  built-in definition is kept. This lets dictionaries written for radcli
-  1.x load again; ones that still redeclare Egress-VLANID as string, or
-  use the old NAS-Port-Id name for attribute 5, must be updated.
+  as zero when the counter fits in 32 bits
+- Added compatibility for loading a legacy dictionary loaded on top of
+  the built-in. A standard attribute no longer errors for compatible types
+  such as: string for text, ifid or ipv6addr, and integer for date or ipv4addr.
+  The built-in definition is kept.
 
 
 * Version 2.0.3 (released 2026-12-17)
