@@ -969,7 +969,8 @@ attributes they send from the caller's `send` list as follows:
   NAS-Identifier, the configured `nas-ip` MUST be added, as NAS-IP-Address
   for an IPv4 address or NAS-IPv6-Address for an IPv6 one, and the
   configured `nas-identifier` MUST be added as NAS-Identifier, each only if
-  configured.
+  configured, unless the context was created with
+  `RADCLI_CTX_NO_NAS_DEFAULTS` (`REQ-NET2-SEND-022`).
 - If `send` carries any of them, no configured value MUST be added, and the
   caller's attributes MUST be sent unchanged: the application's NAS
   identity always overrides the configuration as a whole.
@@ -1007,7 +1008,34 @@ returns `NULL`) and the peer receives nothing; with no option configured, a
 caller-supplied NAS-Identifier alone is enough and is sent unchanged.
 Confirmed failing against the code before this requirement existed.
 **Links:** REQ-CONFIG-CFG-013, REQ-DAE-SEC-018, REQ-NET2-INIT-001,
-REQ-NET2-AAA-001
+REQ-NET2-AAA-001, REQ-NET2-SEND-022
+
+### REQ-NET2-SEND-022 — `RADCLI_CTX_NO_NAS_DEFAULTS` leaves the NAS identity entirely to the application
+
+**Requirement:** For a context created by `radcli_ctx_new()` or
+`radcli_ctx_read_config()` with `RADCLI_CTX_NO_NAS_DEFAULTS` in `flags`,
+`radcli_request_new()` and `radcli_aaa()` MUST NOT add the configured
+`nas-ip` or `nas-identifier` to any request, so the NAS identity on the wire
+is only ever what the application put in `send`. The refusal of a request
+carrying none of NAS-IP-Address, NAS-IPv6-Address or NAS-Identifier
+(`REQ-NET2-SEND-021`) MUST still apply, so an application that forgets the
+attribute gets an error rather than a request RFC 2865 §4.1 or RFC 2866 §4.1
+forbids. The flag does not affect how `nas-ip` is validated
+(`REQ-CONFIG-CFG-013`) or the DAE NAS-Identifier check
+(`REQ-DAE-SEC-018`), which keep using the configured values.
+**Strength:** MUST
+**Status:** DERIVED
+**Source:** lib/config2.c (`radcli_ctx_new()`, `radcli_ctx_read_config()`),
+lib/request.c (`radcli2_priv_request_attrs()`)
+**Acceptance:** [SEND] negative, local — `tests/request-nas-attrs-tests.sh`,
+with `nas-ip` and `nas-identifier` both configured and the context read with
+`RADCLI_CTX_NO_NAS_DEFAULTS`: a request with no NAS attribute returns
+`RADCLI_ERROR` in every mode (blocking, `RADCLI_REQUEST_SENDONLY`,
+`radcli_aaa()`) and the peer receives nothing. [SEND] positive, local — the
+same context with a caller-supplied NAS-Identifier sends only that
+attribute. [INIT] positive, unit — `tests/ctx.c`: `radcli_ctx_new()`
+accepts the flag.
+**Links:** REQ-NET2-SEND-021, REQ-CONFIG2-INIT-001, REQ-CONFIG2-INIT-002
 
 ---
 

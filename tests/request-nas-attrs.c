@@ -29,7 +29,10 @@
  * log (tests/radius-server.py --log-nas-attrs).
  *
  * usage: request-nas-attrs <config> <blocking|sendonly|aaa> <auth|acct>
- *                          <none|ip|ipv6|id> <ok|error>
+ *                          <none|ip|ipv6|id> <ok|error> [nodefaults]
+ *
+ * nodefaults reads the config with RADCLI_CTX_NO_NAS_DEFAULTS
+ * (REQ-NET2-SEND-022).
  */
 
 #include <stdio.h>
@@ -99,14 +102,19 @@ int main(int argc, char **argv)
 	radcli_avp_list *send;
 	radcli_code code, expected, reply_code = 0;
 	const char *mode;
+	unsigned flags = 0;
 	int rc, expected_rc;
 
-	if (argc != 6 || (strcmp(argv[3], "auth") != 0 && strcmp(argv[3], "acct") != 0) ||
-	    (strcmp(argv[5], "ok") != 0 && strcmp(argv[5], "error") != 0)) {
+	if ((argc != 6 && argc != 7) ||
+	    (strcmp(argv[3], "auth") != 0 && strcmp(argv[3], "acct") != 0) ||
+	    (strcmp(argv[5], "ok") != 0 && strcmp(argv[5], "error") != 0) ||
+	    (argc == 7 && strcmp(argv[6], "nodefaults") != 0)) {
 		fprintf(stderr, "usage: %s <config> <blocking|sendonly|aaa> <auth|acct> "
-			"<none|ip|ipv6|id> <ok|error>\n", argv[0]);
+			"<none|ip|ipv6|id> <ok|error> [nodefaults]\n", argv[0]);
 		return 2;
 	}
+	if (argc == 7)
+		flags = RADCLI_CTX_NO_NAS_DEFAULTS;
 	mode = argv[2];
 	if (strcmp(argv[5], "ok") == 0)
 		expected_rc = RADCLI_OK;
@@ -120,7 +128,7 @@ int main(int argc, char **argv)
 		expected = RADCLI_CODE_ACCOUNTING_RESPONSE;
 	}
 
-	ctx = radcli_ctx_read_config(argv[1], 0);
+	ctx = radcli_ctx_read_config(argv[1], flags);
 	if (ctx == NULL) {
 		fprintf(stderr, "radcli_ctx_read_config(%s) failed\n", argv[1]);
 		return 1;

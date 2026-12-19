@@ -108,7 +108,8 @@ static int add_nas_ip(rc_handle *rh, radcli_avp_list *list)
 /*- Copy send for one request, adding the configured NAS identity if it has none (REQ-NET2-SEND-021).
  *
  * Any NAS attribute the caller supplied replaces the whole configured
- * identity. A request left with no NAS-IP-Address, NAS-IPv6-Address or
+ * identity, and RADCLI_CTX_NO_NAS_DEFAULTS turns the configured one off
+ * (REQ-NET2-SEND-022). A request left with no NAS-IP-Address, NAS-IPv6-Address or
  * NAS-Identifier is refused, as RFC 2865 SS4.1, RFC 2866 SS4.1 and
  * RFC 3162 SS2.1 require one of them.
  *
@@ -146,6 +147,13 @@ radcli_avp_list *radcli2_priv_request_attrs(rc_handle *rh, const char *func,
 
 	if (has_nas_identity(rh, out))
 		return out;
+
+	if (rh->no_nas_defaults) {
+		rc_log(LOG_ERR, "%s: the request has no NAS-IP-Address, NAS-IPv6-Address "
+		       "or NAS-Identifier (RFC 2865 SS4.1, RFC 2866 SS4.1), and "
+		       "RADCLI_CTX_NO_NAS_DEFAULTS leaves adding one to the application", func);
+		goto fail;
+	}
 
 	if (rh->nas_addr_set && add_nas_ip(rh, out) != 0) {
 		rc_log(LOG_ERR, "%s: cannot add the configured nas-ip", func);
@@ -190,7 +198,8 @@ radcli_avp_list *radcli2_priv_request_attrs(rc_handle *rh, const char *func,
  * When send has no NAS-IP-Address, NAS-IPv6-Address or NAS-Identifier, the
  * request carries the configured "nas-ip" (as NAS-IP-Address or
  * NAS-IPv6-Address) and "nas-identifier" (as NAS-Identifier); when send has
- * any of them, nothing configured is added. Since RFC 2865 and RFC 2866
+ * any of them, nothing configured is added; with #RADCLI_CTX_NO_NAS_DEFAULTS
+ * set on ctx, nothing configured is ever added. Since RFC 2865 and RFC 2866
  * require one of these attributes in every Access-Request and
  * Accounting-Request, the request is refused when neither the
  * configuration nor send provides any.

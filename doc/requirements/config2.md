@@ -65,8 +65,10 @@ load the built-in RFC 2865/2866/2869 dictionary, the same one
 `radcli_ctx_read_config()` always loads (`REQ-CONFIG-INIT-003`) — so
 `radcli_dict_lookup_num()` is non-NULL for a well-known attribute ID
 immediately after `radcli_ctx_new(0)`, with no config file and no separate
-`radcli_ctx_read_dictionary()` call. An unrecognised bit in `flags` MUST be
-rejected, returning `NULL`.
+`radcli_ctx_read_dictionary()` call. `RADCLI_CTX_NO_NAS_DEFAULTS` in
+`flags` MUST be accepted and recorded on the context (its effect is
+`REQ-NET2-SEND-022`). An unrecognised bit in `flags` MUST be rejected,
+returning `NULL`.
 **Strength:** MUST
 **Status:** DERIVED
 **Source:** lib/config2.c's `radcli_ctx_new()`; lib/config.c's
@@ -92,8 +94,10 @@ statement) and this function passes through to the same parsing code as
 option. A `flags` value with `RADCLI_CTX_NO_BUILTIN_DICT` set (mirroring
 `radcli_ctx_new()`'s flag, `REQ-CONFIG2-INIT-001`) MUST skip the built-in
 dictionary auto-load while leaving every other behavior — grammar, transport
-initialization, `dictionary=`-file auto-load — unchanged; an unrecognised
-`flags` bit MUST make the call return `NULL`.
+initialization, `dictionary=`-file auto-load — unchanged;
+`RADCLI_CTX_NO_NAS_DEFAULTS` MUST be accepted and recorded on the context
+(`REQ-NET2-SEND-022`); an unrecognised `flags` bit MUST make the call return
+`NULL`.
 **Strength:** MUST
 **Status:** DERIVED
 **Source:** lib/config2.c's `radcli_ctx_read_config()`

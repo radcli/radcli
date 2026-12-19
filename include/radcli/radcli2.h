@@ -105,7 +105,10 @@ typedef enum radcli_opt_id {
  * case.
  */
 typedef enum radcli_ctx_flags {
-	RADCLI_CTX_NO_BUILTIN_DICT = 1 << 0 //!< Skip loading the built-in RFC 2865/2866/2869 dictionary.
+	RADCLI_CTX_NO_BUILTIN_DICT = 1 << 0, //!< Skip loading the built-in RFC 2865/2866/2869 dictionary.
+	RADCLI_CTX_NO_NAS_DEFAULTS = 1 << 1  //!< Never add the configured nas-ip/nas-identifier to a
+	                                     //!< request: the application supplies its NAS identity,
+	                                     //!< and a request without one is still refused.
 } radcli_ctx_flags;
 
 radcli_ctx *radcli_ctx_new(unsigned flags);

@@ -262,6 +262,7 @@ struct rc_conf
 	struct _option		*config_options;
 	struct sockaddr_storage	nas_addr;
 	unsigned		nas_addr_set;
+	unsigned		no_nas_defaults; /* RADCLI_CTX_NO_NAS_DEFAULTS */
 
 	struct sockaddr_storage	own_bind_addr;
 	unsigned		own_bind_addr_set;
