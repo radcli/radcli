@@ -318,6 +318,15 @@ int main(void)
 		}
 		radcli_ctx_free(ctx);
 
+		/* REQ-NET2-SEND-022: a recognised flag, not an unknown bit. */
+		ctx = radcli_ctx_new(RADCLI_CTX_NO_NAS_DEFAULTS);
+		if (ctx == NULL) {
+			fprintf(stderr, "error: radcli_ctx_new(RADCLI_CTX_NO_NAS_DEFAULTS) "
+					"failed\n");
+			exit(1);
+		}
+		radcli_ctx_free(ctx);
+
 		if (radcli_ctx_new(0xf0u) != NULL) {
 			fprintf(stderr, "error: radcli_ctx_new() accepted an unknown "
 					"flags bit\n");

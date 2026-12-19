@@ -66,7 +66,7 @@ radcli_ctx *radcli_ctx_new(unsigned flags)
 {
 	rc_handle *rh;
 
-	if (flags & ~(unsigned)RADCLI_CTX_NO_BUILTIN_DICT)
+	if (flags & ~(unsigned)(RADCLI_CTX_NO_BUILTIN_DICT | RADCLI_CTX_NO_NAS_DEFAULTS))
 		return NULL;
 
 	rh = radcli2_priv_new();
@@ -83,6 +83,9 @@ radcli_ctx *radcli_ctx_new(unsigned flags)
 		radcli2_priv_destroy(rh);
 		return NULL;
 	}
+
+	if (flags & RADCLI_CTX_NO_NAS_DEFAULTS)
+		rh->no_nas_defaults = 1;
 
 	return rh;
 }
@@ -107,10 +110,16 @@ radcli_ctx *radcli_ctx_new(unsigned flags)
  */
 radcli_ctx *radcli_ctx_read_config(const char *filename, unsigned flags)
 {
-	if (flags & ~(unsigned)RADCLI_CTX_NO_BUILTIN_DICT)
+	rc_handle *rh;
+
+	if (flags & ~(unsigned)(RADCLI_CTX_NO_BUILTIN_DICT | RADCLI_CTX_NO_NAS_DEFAULTS))
 		return NULL;
 
-	return radcli2_priv_read_config(filename, !!(flags & RADCLI_CTX_NO_BUILTIN_DICT));
+	rh = radcli2_priv_read_config(filename, !!(flags & RADCLI_CTX_NO_BUILTIN_DICT));
+	if (rh != NULL && (flags & RADCLI_CTX_NO_NAS_DEFAULTS))
+		rh->no_nas_defaults = 1;
+
+	return rh;
 }
 
 /** @brief Load an additional attribute dictionary.
