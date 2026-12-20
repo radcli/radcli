@@ -1,4 +1,4 @@
-* Version 2.0.4 (unreleased)
+* Version 2.0.4 (released 2026-12-20)
 - radcli_request_new() and radcli_aaa() now add the configured nas-ip
   (as NAS-IP-Address or NAS-IPv6-Address) and nas-identifier (as
   NAS-Identifier) when the application supplies none of these attributes
