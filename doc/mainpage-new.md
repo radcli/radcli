@@ -65,12 +65,19 @@ The normal call sequence is three steps:
    @endcode
 
 3. **Send the request** -- radcli_aaa() handles retries, failover, and response
-   validation automatically:
+   validation.
    @code{.c}
    radcli_code out_code;
    radcli_avp_list *recvd = NULL;
    int result = radcli_aaa(ctx, RADCLI_CODE_ACCESS_REQUEST, send, &out_code, &recvd);
-   // result == RADCLI_OK on success
+   if (result != RADCLI_OK) {
+           // no validated reply from any server (timeout or error)
+   }
+   if (out_code == RADCLI_CODE_ACCESS_ACCEPT) {
+           // login succeeded
+   } else {
+           // Access-Reject, or Access-Challenge asking for more input
+   }
    radcli_avp_list_free(send);
    radcli_avp_list_free(recvd);
    radcli_ctx_free(ctx);
